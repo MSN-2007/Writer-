@@ -21,6 +21,7 @@ namespace _3DWriter
         private CheckBox _chkInvertX = null!;
         private CheckBox _chkInvertY = null!;
         private CheckBox _chkSwapXY = null!;
+        private CheckBox _chkAllowNegTravel = null!;
         private TextBox _tbTravelSpeed = null!;
         private TextBox _tbDrawSpeed = null!;
         private TextBox _tbCollinearTol = null!;
@@ -41,7 +42,7 @@ namespace _3DWriter
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(490, 505);
+            ClientSize = new Size(490, 535);
 
             var banner = new Label
             {
@@ -85,7 +86,16 @@ namespace _3DWriter
             Controls.Add(_chkInvertY);
             Controls.Add(_chkSwapXY);
 
-            y += 38;
+            y += 26;
+            _chkAllowNegTravel = new CheckBox
+            {
+                Location = new Point(170, y),
+                AutoSize = true,
+                Text = "Allow negative travel (required for Invert X/Y)"
+            };
+            Controls.Add(_chkAllowNegTravel);
+
+            y += 32;
             var lblHint = new Label
             {
                 Location = new Point(16, y),
@@ -175,6 +185,7 @@ namespace _3DWriter
             _chkInvertX.Checked = p.InvertX;
             _chkInvertY.Checked = p.InvertY;
             _chkSwapXY.Checked = p.SwapXY;
+            _chkAllowNegTravel.Checked = p.AllowNegativeTravel;
         }
 
         private void BtnSave_Click(object? sender, EventArgs e)
@@ -211,6 +222,7 @@ namespace _3DWriter
             _workingCopy.InvertX = _chkInvertX.Checked;
             _workingCopy.InvertY = _chkInvertY.Checked;
             _workingCopy.SwapXY = _chkSwapXY.Checked;
+            _workingCopy.AllowNegativeTravel = _chkAllowNegTravel.Checked;
             _workingCopy.Normalize();
 
             DialogResult = DialogResult.OK;

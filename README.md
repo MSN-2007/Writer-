@@ -19,7 +19,7 @@ A clean `.NET 8.0` WinForms fork of [boy1dr/3DWriter](https://github.com/boy1dr/
   - Collinear point merging (Ramer-Douglas-Peucker) to reduce tiny `G1` moves
   - Strict bounds checking against both page and machine area (refuses to generate and reports offending line & character)
   - **Dry run** mode (pen is never lowered) and **Calibration Page** button (origin cross, margin rectangle, and test text line)
-- **Built-in G-Code Simulator**: Parses generated `.gcode` text directly (or loads any `.gcode` file) to display pen-down ink paths vs. faint pen-up travel moves, step through moves with a scrubber, and show total length, pen-down length, pen-lift count, `M0` page pauses, and estimated runtime.
+- **Built-in G-Code Simulator**: Parses generated `.gcode` text directly (or loads plain linear GRBL `.gcode` files supporting `G0`/`G1`, `G4 P/S`, `G90`/`G92`, `M0`/`M2`/`M30`; arcs and 3D-printer/laser commands are flagged as warnings, and parsing stops at `M2`/`M30`) to display pen-down ink paths vs. faint pen-up travel moves, step through moves with a scrubber, and show total length, pen-down length, pen-lift count, `M0` page pauses, and estimated runtime.
 
 ### 2. Pages, Presets, Pagination, & Variation
 - **Page Settings**: `A4`, `A5`, `Letter`, or `Custom` size; independent `L / R / T / B` margins; line gap or fixed ruled line pitch (for ruled notebook paper); font, scale, and letter spacing.
@@ -64,6 +64,6 @@ dotnet run --project 3DWriter\3DWriter.csproj
 
 ## Version & License
 - **Version:** `2.0.0.0` (`.NET 8.0` GRBL Pen-Plotter Fork)
-- **Upstream project:** [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) (Chris Mitchell, Apache 2.0 License)
-- **Hershey fonts:** Dr. A. V. Hershey / James Hurt / Jari Komppa (see headers in `3DWriter/fonts/*.h`)
-- **Fork additions:** MIT License — see [LICENSE](LICENSE)
+- **Upstream code:** [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) by Chris Mitchell — licensed under the **Apache License 2.0** (upstream notices preserved in source file headers).
+- **Fork modifications & additions:** Licensed under the **MIT License** — see [LICENSE](LICENSE).
+- **Hershey fonts:** Permissive distribution notice by Dr. A. V. Hershey / James Hurt / Jari Komppa (see headers in `3DWriter/fonts/*.h`).

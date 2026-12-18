@@ -114,6 +114,12 @@ namespace _3DWriter.Core
                 if (string.IsNullOrWhiteSpace(cleaned))
                     continue;
 
+                if (ended)
+                {
+                    warnings.Add($"Line {lineNumber}: Commands after M2/M30 are ignored.");
+                    break;
+                }
+
                 string normalizedLine = NormalizeCommand(cleaned);
 
                 // Check explicit pen up/down command match first
@@ -148,6 +154,7 @@ namespace _3DWriter.Core
                 double yVal = 0.0;
                 bool isG92 = false;
                 bool isG4 = false;
+                bool hasDwellP = false;
                 double dwellSec = 0.0;
                 int? explicitG = null;
 
@@ -238,7 +245,13 @@ namespace _3DWriter.Core
                             break;
 
                         case 'P':
+                            hasDwellP = true;
                             dwellSec = val;
+                            break;
+
+                        case 'S':
+                            if (isG4 && !hasDwellP)
+                                dwellSec = val;
                             break;
                     }
                 }

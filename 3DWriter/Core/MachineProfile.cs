@@ -20,6 +20,7 @@ namespace _3DWriter.Core
         public bool InvertX { get; set; } = false;
         public bool InvertY { get; set; } = false;
         public bool SwapXY { get; set; } = false;
+        public bool AllowNegativeTravel { get; set; } = false;
 
         public double DefaultTravelSpeedMmPerSec { get; set; } = 120.0;
         public double DefaultDrawSpeedMmPerSec { get; set; } = 50.0;
@@ -49,6 +50,7 @@ namespace _3DWriter.Core
                 InvertX = InvertX,
                 InvertY = InvertY,
                 SwapXY = SwapXY,
+                AllowNegativeTravel = AllowNegativeTravel,
                 DefaultTravelSpeedMmPerSec = DefaultTravelSpeedMmPerSec,
                 DefaultDrawSpeedMmPerSec = DefaultDrawSpeedMmPerSec,
                 CollinearToleranceMm = CollinearToleranceMm

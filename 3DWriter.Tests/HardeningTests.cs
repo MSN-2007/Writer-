@@ -236,5 +236,91 @@ namespace _3DWriter.Tests
                 Directory.Delete(tempDir, true);
             }
         }
+
+        [Fact]
+        public void GCodeGenerator_InvertWithoutAllowNegativeTravel_IsRefused()
+        {
+            var poly = new PlotPolyline(
+                new[] { new PlotPoint(10, 10), new PlotPoint(20, 20) },
+                1, 1, 'A', "Test");
+
+            var opts = new GCodeGenerationOptions
+            {
+                Profile = new MachineProfile { InvertX = true, AllowNegativeTravel = false },
+                PageWidthMm = 210,
+                PageHeightMm = 297
+            };
+
+            GCodeGenerationResult res = GCodeGenerator.GenerateFromPolylines(new[] { poly }, opts);
+            Assert.False(res.Success);
+            Assert.NotNull(res.BoundsError);
+            Assert.Contains("Allow Negative Travel", res.BoundsError!.Reason);
+        }
+
+        [Fact]
+        public void Simulator_SupportsG4S_AndStopsAtM2OrM30()
+        {
+            string gcode = string.Join("\n", new[]
+            {
+                "G21",
+                "G90",
+                "G92 X0 Y0",
+                "M3 S650",
+                "G4 S1.5",
+                "G1 X10 Y0 F600", // 10mm @ 10mm/s = 1.0s
+                "M2",
+                "G1 X50 Y0 F600"  // must be ignored after M2
+            });
+
+            GCodeSimulationResult sim = GCodeSimulator.Simulate(gcode, "M3 S300", "M3 S650");
+
+            Assert.True(sim.EndedWithProgramEnd);
+            Assert.Equal(10.0, sim.PenDownLengthMm, 4);
+            Assert.Equal(2.5, sim.EstimatedTimeSeconds, 3);
+            Assert.Contains(sim.Warnings, w => w.Contains("ignored"));
+        }
+
+        [Fact]
+        public void AppSettings_LoadOrCreateDefault_ScrubsLeakedInputTextOnDiskWhenRememberIsFalse()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "3dwriter_scrub_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string path = Path.Combine(tempDir, "app_settings.json");
+                File.WriteAllText(path, "{\"RememberInputText\":false,\"InputText\":\"Old leaked text\"}");
+
+                AppSettings loaded = AppSettings.LoadOrCreateDefault(new MachineProfile(), path);
+                Assert.Equal("Welcome to 3DWriter!", loaded.InputText);
+
+                string diskAfterLoad = File.ReadAllText(path);
+                Assert.DoesNotContain("Old leaked text", diskAfterLoad);
+            }
+            finally
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Fact]
+        public void TextLayoutEngine_And_Normalize_RejectAndClampInvalidSpacing()
+        {
+            HersheyFont font = LoadCursiveFont();
+
+            var negGapPreset = new PagePreset { LineSpacingMm = -2.0, RuledLinePitchMm = 0 };
+            PagedLayoutResult negGapRes = TextLayoutEngine.LayoutText("Hello", font, negGapPreset, 0.05);
+            Assert.True(negGapRes.HasError);
+            Assert.Contains("Line gap", negGapRes.LayoutError!.Reason);
+
+            var badLetPreset = new PagePreset { LetterSpacingUnits = -20.0 };
+            PagedLayoutResult badLetRes = TextLayoutEngine.LayoutText("Hello", font, badLetPreset, 0.05);
+            Assert.True(badLetRes.HasError);
+            Assert.Contains("Letter spacing", badLetRes.LayoutError!.Reason);
+
+            negGapPreset.Normalize();
+            badLetPreset.Normalize();
+            Assert.Equal(0.0, negGapPreset.LineSpacingMm);
+            Assert.Equal(-5.0, badLetPreset.LetterSpacingUnits);
+        }
     }
 }

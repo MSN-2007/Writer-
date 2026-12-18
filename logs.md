@@ -146,3 +146,29 @@
 ### Verification Results
 - `dotnet test 3DWriter.sln --no-restore -v minimal`: **0 Warning(s), 0 Error(s), 35/35 Passed**.
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Axis Inversion Guard, Simulator & Privacy Polish
+**Date:** 2026-12-19
+**Status:** Built & unit-tested (NOT tested on physical hardware)
+
+### Changes Implemented
+1. **Explicit Axis Inversion Guard (`Core/MachineProfile.cs`, `MachineProfileForm.cs`, `Core/GCodeGenerator.cs`)**:
+   - Added `AllowNegativeTravel` (default `false`). Using `InvertX` or `InvertY` (which produces negative coordinates from `G92 X0 Y0`) is refused unless `AllowNegativeTravel` is explicitly enabled in Machine Profile, with a recommendation to fix motor direction via GRBL `$3`.
+2. **Simulator `G4 S` & `M2`/`M30` Stop (`Core/GCodeSimulator.cs`, `README.md`)**:
+   - Added `G4 S<seconds>` dwell support and stopped parsing at `M2`/`M30` (warning if commands follow `M2`/`M30`).
+   - Updated `README.md` to accurately state support for plain linear GRBL `.gcode` files instead of "any `.gcode` file".
+3. **Privacy Scrub on Load (`Core/AppSettings.cs`)**:
+   - `LoadOrCreateDefault` now immediately re-saves `app_settings.json` to scrub any leaked `InputText` on disk when `RememberInputText` is `false`.
+4. **Spacing Policy & Validation (`Form1.cs`, `Core/TextLayoutEngine.cs`, `Core/PagePreset.cs`, `Core/AppSettings.cs`)**:
+   - Rejected negative line gaps (`< 0`) and clamped them in `Normalize()`.
+   - Bounded letter spacing to `[-5.0, 50.0]` units (allowing mild negative kerning while rejecting extreme overlap) and clamped in `Normalize()`.
+5. **Close-Time Save Safety & Docs (`Form1.cs`, `AGENT.md`, `README.md`)**:
+   - Wrapped close-time `SaveSettings()` in `try/catch` so locked/read-only config files never crash exit.
+   - Updated `AGENT.md` test count (`39/39`) and bounds wording, and documented Apache 2.0 (upstream) vs. MIT (fork) licensing clearly in `README.md`.
+   - Note: UI interaction flows (table clearing on edit, preset/export overwrite confirmation dialogs, close-time save failure) remain verified by code review/manual UI testing rather than automated WinForms UI tests.
+
+### Verification Results
+- `dotnet test 3DWriter.sln --no-restore -v minimal`: **39/39 Passed, 0 Warning(s), 0 Error(s)**.
+- **Hardware Status:** Not verified on physical plotter hardware.

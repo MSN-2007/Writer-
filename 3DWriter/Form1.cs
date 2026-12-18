@@ -355,9 +355,16 @@ namespace _3DWriter
             if (_appFault)
                 return;
 
-            SyncUiToModels();
-            _machineProfile.Save();
-            _appSettings.Save();
+            try
+            {
+                SyncUiToModels();
+                _machineProfile.Save();
+                _appSettings.Save();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to save settings on close: {ex.Message}");
+            }
         }
 
         private bool TryBuildPresetAndOptions(out PagePreset pagePreset, out GCodeGenerationOptions options)
@@ -374,10 +381,18 @@ namespace _3DWriter
                 !TryParsePositive(tspeed.Text, "Travel Speed", out double travelSec) ||
                 !TryParsePositive(dspeed.Text, "Draw Speed", out double drawSec) ||
                 !TryParsePositive(fontscale_value.Text, "Font Scale", out double fontScale) ||
-                !TryParseAny(lspacing.Text, "Line Gap", out double lineGap) ||
+                !TryParseNonNegative(lspacing.Text, "Line Gap", out double lineGap) ||
                 !TryParseNonNegative(ruledPitch.Text, "Ruled Pitch", out double pitchMm) ||
                 !TryParseAny(letspacing.Text, "Letter Spacing", out double letterSpacing))
             {
+                pagePreset = null;
+                options = null;
+                return false;
+            }
+
+            if (letterSpacing < -5.0 || letterSpacing > 50.0)
+            {
+                MessageBox.Show("Letter spacing must be between -5 and 50 units.", "Invalid Spacing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 pagePreset = null;
                 options = null;
                 return false;

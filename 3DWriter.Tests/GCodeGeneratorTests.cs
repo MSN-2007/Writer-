@@ -234,7 +234,8 @@ namespace _3DWriter.Tests
             {
                 InvertX = true,
                 InvertY = true,
-                SwapXY = true
+                SwapXY = true,
+                AllowNegativeTravel = true
             };
             var opts = new GCodeGenerationOptions
             {
@@ -259,7 +260,11 @@ namespace _3DWriter.Tests
                 new[] { new PlotPoint(10, 25), new PlotPoint(30, 45) },
                 1, 1, 'X', "Test stroke");
 
-            GCodeGenerationOptions opts = CreateDefaultOptions(p => p.InvertX = true);
+            GCodeGenerationOptions opts = CreateDefaultOptions(p =>
+            {
+                p.InvertX = true;
+                p.AllowNegativeTravel = true;
+            });
             GCodeGenerationResult result = GCodeGenerator.GenerateFromPolylines(new[] { poly }, opts);
 
             Assert.True(result.Success, result.BoundsError?.ToString());
@@ -280,7 +285,11 @@ namespace _3DWriter.Tests
                 new[] { new PlotPoint(10, 25), new PlotPoint(30, 45) },
                 1, 1, 'X', "Test stroke");
 
-            GCodeGenerationOptions opts = CreateDefaultOptions(p => p.InvertY = true);
+            GCodeGenerationOptions opts = CreateDefaultOptions(p =>
+            {
+                p.InvertY = true;
+                p.AllowNegativeTravel = true;
+            });
             GCodeGenerationResult result = GCodeGenerator.GenerateFromPolylines(new[] { poly }, opts);
 
             Assert.True(result.Success, result.BoundsError?.ToString());

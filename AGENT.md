@@ -3,7 +3,7 @@
 ## Project Overview
 This repository is a clean `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) modified into a **GRBL Pen-Plotter Handwriting Generator** targeting an Arduino Uno + CNC shield + A4988 core-XY style pen plotter with an SG90 servo pen lift.
 
-All 5 planned phases are implemented and verified by automated unit tests (25/25 passing). **No physical hardware testing has been performed.**
+All 5 planned phases are implemented and verified by automated core-level unit tests (39/39 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated WinForms UI tests.
 
 ## Repository Structure
 - `3DWriter.sln`: Root solution referencing the app and test project.
@@ -12,7 +12,7 @@ All 5 planned phases are implemented and verified by automated unit tests (25/25
   - Dependencies: `DocumentFormat.OpenXml` (`3.1.1`), `PdfPig` (`0.1.16`).
 - `3DWriter/Core/`: Pure, UI-independent plotting and document engine:
   - `SafeConfigStorage.cs` — Resolves writable storage root (next to exe when writable, falling back to `%LocalAppData%\3DWriter`), performs atomic temp+replace writes with `.bak` backups, and preserves `.corrupt` files on malformed JSON recovery.
-  - `MachineProfile.cs` — `machine_profile.json` persistence (`240 x 300 mm` default max area, `210 x 297 mm` A4 default, `M3 S300` / `M3 S650` unverified placeholder pen commands, `G4 P0.3` dwell, `InvertX` / `InvertY` / `SwapXY`, speeds, collinear tolerance).
+  - `MachineProfile.cs` — `machine_profile.json` persistence (`240 x 300 mm` default max area, `210 x 297 mm` A4 default, `M3 S300` / `M3 S650` unverified placeholder pen commands, `G4 P0.3` dwell, `InvertX` / `InvertY` / `SwapXY`, `AllowNegativeTravel` defaulting to `false`, speeds, collinear tolerance).
   - `AppSettings.cs` — `app_settings.json` persistence (last preset/font/scale/margins/speeds, variation slider/seed, `DrawTables`, `DrawEquations`, `SingleFileWithM0`, `DryRun`, `RememberInputText` defaulting to `false` for privacy, `UnverifiedWarningShown`).
   - `PagePreset.cs` — Named JSON page presets under `presets/` (`Default A4`, `A4 ruled notebook`, etc.), separate from `machine_profile.json`.
   - `HersheyFont.cs` — `CultureInfo.InvariantCulture` loader for `.cmf` fonts under `3DWriter/fonts/` and segment-to-polyline chaining. **Never modify files under `3DWriter/fonts/`.**
@@ -29,12 +29,12 @@ All 5 planned phases are implemented and verified by automated unit tests (25/25
   - `MachineProfileForm.cs` — Modal editor for `machine_profile.json`.
   - `GCodeSimulatorForm.cs` — Interactive visual G-code simulator with scrubber and metrics panel.
   - `AboutBox1.cs` — Fork notice and safety disclaimer.
-- `3DWriter.Tests/`: xUnit test suite (`35` tests):
+- `3DWriter.Tests/`: xUnit test suite (`39` core-level tests):
   - `GCodeGeneratorTests.cs` — Header/footer, pen commands & dwell, dry run, `mm/s -> mm/min`, `de-DE` dot decimal invariance, bounds errors (line/char), `InvertX`-only / `InvertY`-only / `SwapXY`-only / combined axis transforms & bounds, collinear merging, calibration page.
   - `GCodeSimulatorAndProfileTests.cs` — Full round-trip simulator bounds verification, exact length/lift/dwell timing math, `MachineProfile` JSON round-trip.
   - `Phase2And3Tests.cs` — Word-wrap & pagination, ruled line pitch, deterministic seeded variation, multi-page `M0` G-code, preset JSON CRUD, character filter counts/categories, `.txt`/`.docx`/missing-file import.
   - `Phase4And5Tests.cs` — Equation superscripts/subscripts & Greek filtering, Unicode scripts, `[EQ]` marker fallback, raised superscript geometry, DOCX table grid/cell rendering & Greek filtering.
-  - `HardeningTests.cs` — Plain-text underscore preservation, valid math subscripts, multi-line DOCX cell anchor accuracy across multiple tables, tall-table layout error, simulator unsupported-feature warnings, `.bak` backup recovery, and `AppSettings` privacy default.
+  - `HardeningTests.cs` — Plain-text underscore preservation, valid math subscripts, multi-line DOCX cell anchor accuracy across multiple tables, tall-table layout error, simulator unsupported-feature warnings (`G4 S`, stop at `M2`/`M30`), `AllowNegativeTravel` guard, `.bak` backup recovery, `app_settings.json` privacy scrub on load, and negative line-gap / letter-spacing validation & clamping.
 
 ## Build & Verification Commands
 ```powershell
@@ -47,7 +47,7 @@ dotnet run --project 3DWriter\3DWriter.csproj
 ## Engineering Rules
 1. **No Hardware Claims**: Never claim physical hardware has been tested. Keep all machine-specific defaults user-editable and labeled as unverified placeholders.
 2. **Invariant Culture**: Always parse and format numbers with `CultureInfo.InvariantCulture` (`.` decimal separator, never `,`).
-3. **Strict Bounds Safety**: Always refuse to emit G-code when any point leaves the page or machine travel area (`240 x 300 mm` default), reporting the exact line and character.
+3. **Strict Bounds Safety**: Always refuse to emit G-code when any point leaves the page or machine travel area (`240 x 300 mm` default, swapped when `SwapXY` is enabled), or when `InvertX`/`InvertY` would produce negative coordinates without `AllowNegativeTravel = true`. Report the exact offending line and character.
 4. **Font Data Integrity**: Never modify any files under `3DWriter/fonts/`.
 5. **Repo Hygiene**: Do not commit `.vs/`, `bin/`, `obj/`, `publish/`, `*.user`, `*.pfx`, `presets/`, `machine_profile.json`, or `app_settings.json`.
 6. **Testing**: Keep `dotnet test 3DWriter.sln` passing with `0` warnings and `0` errors after every change.

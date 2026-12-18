@@ -47,12 +47,13 @@ namespace _3DWriter.Core
             AppSettings? loaded = SafeConfigStorage.LoadJsonWithBackup<AppSettings>(targetPath, JsonOptions, out bool recoveredFromBackup);
             if (loaded != null)
             {
+                bool needsPrivacyScrub = !loaded.RememberInputText && !string.IsNullOrEmpty(loaded.InputText);
                 loaded.Normalize(profile);
                 if (!loaded.RememberInputText)
                 {
                     loaded.InputText = "Welcome to 3DWriter!";
                 }
-                if (recoveredFromBackup)
+                if (needsPrivacyScrub || recoveredFromBackup)
                 {
                     loaded.Save(targetPath);
                 }
@@ -83,7 +84,9 @@ namespace _3DWriter.Core
             if (TravelSpeedMmPerSec <= 0) TravelSpeedMmPerSec = profile.DefaultTravelSpeedMmPerSec;
             if (DrawSpeedMmPerSec <= 0) DrawSpeedMmPerSec = profile.DefaultDrawSpeedMmPerSec;
             if (FontScale <= 0) FontScale = 0.2;
+            if (LineSpacingUnits < 0) LineSpacingUnits = 0.0;
             if (RuledLinePitchMm < 0) RuledLinePitchMm = 0;
+            LetterSpacingUnits = Math.Clamp(LetterSpacingUnits, -5.0, 50.0);
             HandwritingVariationPercent = Math.Clamp(HandwritingVariationPercent, 0, 100);
             if (PreviewMultiplier != 1 && PreviewMultiplier != 2 && PreviewMultiplier != 4)
                 PreviewMultiplier = 2;

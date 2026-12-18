@@ -65,7 +65,9 @@ namespace _3DWriter.Core
             if (MarginBottomMm < 0) MarginBottomMm = 0;
             if (string.IsNullOrWhiteSpace(FontName)) FontName = "cursive";
             if (FontScale <= 0) FontScale = 0.2;
+            if (LineSpacingMm < 0) LineSpacingMm = 0.0;
             if (RuledLinePitchMm < 0) RuledLinePitchMm = 0;
+            LetterSpacingUnits = Math.Clamp(LetterSpacingUnits, -5.0, 50.0);
             HandwritingVariationPercent = Math.Clamp(HandwritingVariationPercent, 0, 100);
         }
     }

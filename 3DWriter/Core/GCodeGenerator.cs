@@ -335,6 +335,19 @@ namespace _3DWriter.Core
                 };
             }
 
+            if ((profile.InvertX || profile.InvertY) && !profile.AllowNegativeTravel)
+            {
+                return new GCodeGenerationResult
+                {
+                    Success = false,
+                    Polylines = polylines,
+                    BoundsError = new BoundsCheckError(
+                        0, 0, '\0', "Axis inversion",
+                        0, 0,
+                        "Invert X/Y produces negative machine coordinates from G92 X0 Y0. Enable 'Allow Negative Travel' in Machine Profile (only if your GRBL soft limits/rails allow negative travel), or fix motor direction in GRBL ($3).")
+                };
+            }
+
             double effectiveMaxW = profile.SwapXY ? profile.MaxMachineDepthMm : profile.MaxMachineWidthMm;
             double effectiveMaxH = profile.SwapXY ? profile.MaxMachineWidthMm : profile.MaxMachineDepthMm;
 

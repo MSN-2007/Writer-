@@ -65,6 +65,22 @@ namespace _3DWriter.Core
                 };
             }
 
+            if (preset.RuledLinePitchMm == 0 && preset.LineSpacingMm < 0)
+            {
+                return new PagedLayoutResult
+                {
+                    LayoutError = new BoundsCheckError(0, 0, '\0', "Line Gap", 0, 0, "Line gap cannot be negative.")
+                };
+            }
+
+            if (preset.LetterSpacingUnits < -5.0 || preset.LetterSpacingUnits > 50.0)
+            {
+                return new PagedLayoutResult
+                {
+                    LayoutError = new BoundsCheckError(0, 0, '\0', "Letter Spacing", 0, 0, "Letter spacing must be between -5 and 50 units.")
+                };
+            }
+
             double scale = preset.FontScale;
             double charHeight = font.Height * scale;
             double letterSpacingMm = preset.LetterSpacingUnits * scale;
