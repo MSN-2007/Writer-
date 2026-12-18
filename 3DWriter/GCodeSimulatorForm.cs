@@ -22,6 +22,10 @@ namespace _3DWriter
         private TrackBar _scrubber = null!;
         private Label _lblStep = null!;
         private CheckBox _chkShowTravel = null!;
+        private Button _btnPlayPause = null!;
+        private Button _btnReset = null!;
+        private Label _lblBanner = null!;
+        private readonly System.Windows.Forms.Timer _playTimer = new System.Windows.Forms.Timer { Interval = 25 };
 
         public GCodeSimulatorForm(string gcodeText, MachineProfile profile, double pageWidthMm, double pageHeightMm)
         {
@@ -30,57 +34,88 @@ namespace _3DWriter
             _pageWidthMm = pageWidthMm;
             _pageHeightMm = pageHeightMm;
 
+            _playTimer.Tick += PlayTimer_Tick;
             InitializeUi();
             RunSimulation();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _playTimer.Stop();
+                _playTimer.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         private void InitializeUi()
         {
             Text = "G-Code Simulator (Parsed from .gcode text)";
             StartPosition = FormStartPosition.CenterParent;
-            MinimumSize = new Size(920, 620);
-            ClientSize = new Size(1060, 680);
+            MinimumSize = new Size(960, 620);
+            ClientSize = new Size(1080, 680);
 
-            var topBar = new Panel
+            var topBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
                 Height = 42,
-                Padding = new Padding(8, 6, 8, 6)
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(8, 6, 8, 4)
             };
 
             var btnOpen = new Button
             {
-                Location = new Point(10, 7),
                 Size = new Size(125, 28),
+                Margin = new Padding(0, 0, 10, 0),
                 Text = "Load .gcode File..."
             };
             btnOpen.Click += BtnOpen_Click;
 
+            _btnPlayPause = new Button
+            {
+                Size = new Size(76, 28),
+                Margin = new Padding(0, 0, 6, 0),
+                Text = "Play"
+            };
+            _btnPlayPause.Click += BtnPlayPause_Click;
+
+            _btnReset = new Button
+            {
+                Size = new Size(64, 28),
+                Margin = new Padding(0, 0, 12, 0),
+                Text = "Reset"
+            };
+            _btnReset.Click += BtnReset_Click;
+
             _chkShowTravel = new CheckBox
             {
-                Location = new Point(148, 12),
                 AutoSize = true,
                 Checked = true,
-                Text = "Show pen-up travel moves"
+                Margin = new Padding(0, 6, 14, 0),
+                Text = "Show pen-up travel"
             };
             _chkShowTravel.CheckedChanged += (_, _) => _canvas.Invalidate();
 
-            var lblBanner = new Label
+            _lblBanner = new Label
             {
-                Location = new Point(340, 12),
                 AutoSize = true,
+                Margin = new Padding(0, 6, 0, 0),
                 ForeColor = Color.DarkRed,
-                Text = "Simulated directly from .gcode text. Hardware behavior is NOT verified."
+                Text = "Simulated from .gcode text. Hardware behavior is NOT verified."
             };
 
             topBar.Controls.Add(btnOpen);
+            topBar.Controls.Add(_btnPlayPause);
+            topBar.Controls.Add(_btnReset);
             topBar.Controls.Add(_chkShowTravel);
-            topBar.Controls.Add(lblBanner);
+            topBar.Controls.Add(_lblBanner);
 
             var rightPanel = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 320,
+                Width = 330,
                 Padding = new Padding(8)
             };
 
@@ -95,7 +130,7 @@ namespace _3DWriter
             _tbStats = new TextBox
             {
                 Dock = DockStyle.Top,
-                Height = 210,
+                Height = 220,
                 Multiline = true,
                 ReadOnly = true,
                 BackColor = Color.White,
@@ -153,6 +188,7 @@ namespace _3DWriter
             };
             _scrubber.Scroll += (_, _) =>
             {
+                StopPlayback();
                 UpdateStepLabel();
                 _canvas.Invalidate();
             };
@@ -177,6 +213,7 @@ namespace _3DWriter
 
         private void BtnOpen_Click(object? sender, EventArgs e)
         {
+            StopPlayback();
             using var ofd = new OpenFileDialog
             {
                 Filter = "G-code files (*.gcode;*.nc;*.gc)|*.gcode;*.nc;*.gc|All files (*.*)|*.*"
@@ -188,8 +225,57 @@ namespace _3DWriter
             }
         }
 
+        private void BtnPlayPause_Click(object? sender, EventArgs e)
+        {
+            if (_simResult.Segments.Count == 0)
+                return;
+
+            if (_playTimer.Enabled)
+            {
+                StopPlayback();
+                return;
+            }
+
+            if (_scrubber.Value >= _scrubber.Maximum)
+            {
+                _scrubber.Value = 0;
+            }
+
+            _btnPlayPause.Text = "Pause";
+            _playTimer.Start();
+        }
+
+        private void BtnReset_Click(object? sender, EventArgs e)
+        {
+            StopPlayback();
+            _scrubber.Value = 0;
+            UpdateStepLabel();
+            _canvas.Invalidate();
+        }
+
+        private void PlayTimer_Tick(object? sender, EventArgs e)
+        {
+            int step = Math.Max(1, _simResult.Segments.Count / 180);
+            int next = Math.Min(_scrubber.Maximum, _scrubber.Value + step);
+            _scrubber.Value = next;
+            UpdateStepLabel();
+            _canvas.Invalidate();
+
+            if (next >= _scrubber.Maximum)
+            {
+                StopPlayback();
+            }
+        }
+
+        private void StopPlayback()
+        {
+            _playTimer.Stop();
+            _btnPlayPause.Text = "Play";
+        }
+
         private void RunSimulation()
         {
+            StopPlayback();
             _simResult = GCodeSimulator.Simulate(
                 _gcodeText,
                 _profile.PenUpCommand,
@@ -202,12 +288,18 @@ namespace _3DWriter
             _scrubber.Value = _simResult.Segments.Count;
             UpdateStepLabel();
 
+            bool isDryRunGCode = _simResult.Segments.Count > 0 && _simResult.PenDownCount == 0;
+            _lblBanner.Text = isDryRunGCode
+                ? "DRY RUN G-code (pen never lowers). Uncheck 'Dry run' on main window for ink strokes."
+                : "Simulated from .gcode text. Hardware behavior is NOT verified.";
+
             TimeSpan est = TimeSpan.FromSeconds(_simResult.EstimatedTimeSeconds);
             string warningsText = _simResult.Warnings.Count > 0
                 ? "\r\nWarnings:\r\n- " + string.Join("\r\n- ", _simResult.Warnings)
                 : "\r\nWarnings: None";
 
             _tbStats.Text =
+                (isDryRunGCode ? "MODE: DRY RUN (pen always up)\r\n" : string.Empty) +
                 $"Total path length : {_simResult.TotalPathLengthMm.ToString("0.0", CultureInfo.InvariantCulture)} mm\r\n" +
                 $"Pen-down length   : {_simResult.PenDownLengthMm.ToString("0.0", CultureInfo.InvariantCulture)} mm\r\n" +
                 $"Pen-up travel     : {_simResult.PenUpLengthMm.ToString("0.0", CultureInfo.InvariantCulture)} mm\r\n" +
@@ -280,7 +372,7 @@ namespace _3DWriter
             }
 
             int limit = Math.Min(_scrubber.Value, _simResult.Segments.Count);
-            using var travelPen = new Pen(Color.FromArgb(70, 140, 140, 140), 1f) { DashStyle = DashStyle.Dot };
+            using var travelPen = new Pen(Color.FromArgb(145, 130, 140, 160), 1f) { DashStyle = DashStyle.Dot };
             using var inkPen = new Pen(Color.FromArgb(18, 45, 130), 1.6f);
 
             PointF? currentTip = null;
