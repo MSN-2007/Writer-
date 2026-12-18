@@ -9,6 +9,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Tests", "3DWriter.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Cli", "3DWriter.Cli\3DWriter.Cli.csproj", "{3D324485-7C34-4DE9-8F00-E5EE273755C0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Core", "3DWriter.Core\3DWriter.Core.csproj", "{13DFD1FB-A4B6-4F56-B665-EF16C6C8F869}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Avalonia", "3DWriter.Avalonia\3DWriter.Avalonia.csproj", "{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +31,14 @@ Global
 		{3D324485-7C34-4DE9-8F00-E5EE273755C0}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3D324485-7C34-4DE9-8F00-E5EE273755C0}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3D324485-7C34-4DE9-8F00-E5EE273755C0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{13DFD1FB-A4B6-4F56-B665-EF16C6C8F869}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{13DFD1FB-A4B6-4F56-B665-EF16C6C8F869}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{13DFD1FB-A4B6-4F56-B665-EF16C6C8F869}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{13DFD1FB-A4B6-4F56-B665-EF16C6C8F869}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
