@@ -184,3 +184,23 @@
 2. **Simulator `M0` Pause Display (`GCodeSimulatorForm.cs`)**: Displayed `Page pauses (M0)` in the simulator metrics panel.
 3. **Re-entrancy Removal (`Form1.cs`)**: Replaced `Application.DoEvents()` in `render_stuff` with `statusStrip1.Refresh()` so live-preview timer ticks cannot re-enter mid-render.
 4. **DevEx / Onboarding (`README.md`)**: Added a **Configuration Files** table documenting `machine_profile.json`, `app_settings.json`, and `presets/*.json` locations and `.bak` recovery.
+
+---
+
+## Multi-Agent Governance, CI, Contracts, & Test Hardening
+**Date:** 2026-12-19
+**Status:** Built & verified via `scripts/verify.ps1 -Release` (NOT tested on physical hardware)
+
+### Changes Implemented
+1. **Ownership & Governance**:
+   - Added `AGENTS.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/CODEOWNERS`, `.github/ISSUE_TEMPLATE/agent-task.yml`, `.github/PULL_REQUEST_TEMPLATE.md`.
+2. **Architecture & Contract Docs**:
+   - Added `docs/architecture.md`, `docs/gcode-dialect.md`, `docs/hardware-testing.md`, `docs/ui-smoke-checklist.md`, `docs/workstreams/README.md`, and JSON schemas in `docs/contracts/` (`machine_profile.schema.json`, `app_settings.schema.json`, `page_preset.schema.json`).
+   - Added `SchemaVersion` (`1`) and schema-0 migration paths to `MachineProfile`, `AppSettings`, and `PagePreset`.
+3. **CI & Reproducible Builds**:
+   - Added `global.json` (`8.0.428`), `Directory.Build.props` (`Deterministic`, `TreatWarningsAsErrors` in CI, `RestorePackagesWithLockFile`, `RestoreLockedMode` in CI), `Directory.Packages.props` (Central Package Management + `coverlet.collector`), `packages.lock.json` for both projects, `.editorconfig`, `.gitattributes`, `.github/workflows/ci.yml`, `.github/workflows/nightly.yml`, and `scripts/verify.ps1`.
+4. **Headless Service & Size Caps**:
+   - Extracted `Core/PlotSessionService.cs` (`Execute`, `PlanExportFiles`) and wired `Form1.SaveGeneratedPages` to use it.
+   - Added `DefaultMaxFileSizeBytes` (`20 MB`) cap to `Core/DocumentImporter.cs`.
+5. **Expanded Automated Tests**:
+   - Added `GoldenGCodeTests.cs`, `ImportFixtureTests.cs` (real PDF text layer, blank PDF, corrupt DOCX, size cap), and `FuzzAndBenchmarkTests.cs` (mixed Unicode/emoji/Greek/tabs/CRLF/long tokens, schema-0 migration, 250-line performance budget).

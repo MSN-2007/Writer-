@@ -647,32 +647,27 @@ namespace _3DWriter
                 return;
 
             _lastFilename = save.FileName;
-
-            if (count == 1)
-            {
-                File.WriteAllText(save.FileName, multiResult.PageOutputs[0].GCode);
+            IReadOnlyList<(string FilePath, string Content)> planned = PlotSessionService.PlanExportFiles(save.FileName, multiResult, singleFileWithM0);
+            if (planned.Count == 0)
                 return;
-            }
 
-            if (singleFileWithM0)
+            if (planned.Count == 1)
             {
-                File.WriteAllText(save.FileName, multiResult.CombinedGCodeWithM0);
-                MessageBox.Show($"Saved {count} pages into single file with M0 pauses:\n{save.FileName}", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                File.WriteAllText(planned[0].FilePath, planned[0].Content);
+                if (count > 1 && singleFileWithM0)
+                {
+                    MessageBox.Show($"Saved {count} pages into single file with M0 pauses:\n{planned[0].FilePath}", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
                 return;
             }
 
             string dir = Path.GetDirectoryName(save.FileName) ?? AppContext.BaseDirectory;
-            string baseName = Path.GetFileNameWithoutExtension(save.FileName);
-            List<string> pagePaths = new List<string>(count);
             List<string> existingConflicts = new List<string>();
-
-            foreach (PageGCodeOutput page in multiResult.PageOutputs)
+            foreach (var item in planned)
             {
-                string pagePath = Path.Combine(dir, $"{baseName}{page.PageNumber}.gcode");
-                pagePaths.Add(pagePath);
-                if (File.Exists(pagePath))
+                if (File.Exists(item.FilePath))
                 {
-                    existingConflicts.Add(Path.GetFileName(pagePath));
+                    existingConflicts.Add(Path.GetFileName(item.FilePath));
                 }
             }
 
@@ -688,11 +683,11 @@ namespace _3DWriter
                     return;
             }
 
-            List<string> savedFiles = new List<string>(count);
-            for (int i = 0; i < multiResult.PageOutputs.Count; i++)
+            List<string> savedFiles = new List<string>(planned.Count);
+            foreach (var item in planned)
             {
-                File.WriteAllText(pagePaths[i], multiResult.PageOutputs[i].GCode);
-                savedFiles.Add(Path.GetFileName(pagePaths[i]));
+                File.WriteAllText(item.FilePath, item.Content);
+                savedFiles.Add(Path.GetFileName(item.FilePath));
             }
 
             MessageBox.Show(

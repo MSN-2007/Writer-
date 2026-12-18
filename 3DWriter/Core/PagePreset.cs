@@ -7,6 +7,9 @@ namespace _3DWriter.Core
 {
     public class PagePreset
     {
+        public const int CurrentSchemaVersion = 1;
+
+        public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public string PresetName { get; set; } = "Default A4";
         public string PageSizeName { get; set; } = "A4";
         public double PageWidthMm { get; set; } = 210.0;
@@ -32,6 +35,7 @@ namespace _3DWriter.Core
         {
             return new PagePreset
             {
+                SchemaVersion = SchemaVersion,
                 PresetName = PresetName,
                 PageSizeName = PageSizeName,
                 PageWidthMm = PageWidthMm,
@@ -55,6 +59,8 @@ namespace _3DWriter.Core
 
         public void Normalize()
         {
+            if (SchemaVersion < CurrentSchemaVersion)
+                SchemaVersion = CurrentSchemaVersion;
             if (string.IsNullOrWhiteSpace(PresetName)) PresetName = "Default A4";
             if (string.IsNullOrWhiteSpace(PageSizeName)) PageSizeName = "Custom";
             if (PageWidthMm <= 0) PageWidthMm = 210.0;

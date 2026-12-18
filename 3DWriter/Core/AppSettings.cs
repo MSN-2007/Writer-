@@ -6,6 +6,9 @@ namespace _3DWriter.Core
 {
     public class AppSettings
     {
+        public const int CurrentSchemaVersion = 1;
+
+        public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public string DefaultFont { get; set; } = "cursive";
         public string LastPresetName { get; set; } = "Default A4";
         public double PageWidthMm { get; set; } = 210.0;
@@ -47,13 +50,14 @@ namespace _3DWriter.Core
             AppSettings? loaded = SafeConfigStorage.LoadJsonWithBackup<AppSettings>(targetPath, JsonOptions, out bool recoveredFromBackup);
             if (loaded != null)
             {
+                bool migrated = loaded.SchemaVersion < CurrentSchemaVersion;
                 bool needsPrivacyScrub = !loaded.RememberInputText && !string.IsNullOrEmpty(loaded.InputText);
                 loaded.Normalize(profile);
                 if (!loaded.RememberInputText)
                 {
                     loaded.InputText = "Welcome to 3DWriter!";
                 }
-                if (needsPrivacyScrub || recoveredFromBackup)
+                if (migrated || needsPrivacyScrub || recoveredFromBackup)
                 {
                     loaded.Save(targetPath);
                 }
@@ -73,6 +77,8 @@ namespace _3DWriter.Core
 
         public void Normalize(MachineProfile profile)
         {
+            if (SchemaVersion < CurrentSchemaVersion)
+                SchemaVersion = CurrentSchemaVersion;
             if (string.IsNullOrWhiteSpace(DefaultFont)) DefaultFont = "cursive";
             if (string.IsNullOrWhiteSpace(LastPresetName)) LastPresetName = "Default A4";
             if (PageWidthMm <= 0) PageWidthMm = profile.DefaultPageWidthMm;
@@ -98,6 +104,7 @@ namespace _3DWriter.Core
             string targetPath = path ?? DefaultFilePath;
             AppSettings toPersist = new AppSettings
             {
+                SchemaVersion = CurrentSchemaVersion,
                 DefaultFont = DefaultFont,
                 LastPresetName = LastPresetName,
                 PageWidthMm = PageWidthMm,

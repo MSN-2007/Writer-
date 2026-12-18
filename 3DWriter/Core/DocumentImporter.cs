@@ -29,7 +29,9 @@ namespace _3DWriter.Core
 
     public static class DocumentImporter
     {
-        public static DocumentImportResult ImportFile(string filePath)
+        public const long DefaultMaxFileSizeBytes = 20L * 1024 * 1024; // 20 MB cap
+
+        public static DocumentImportResult ImportFile(string filePath, long maxFileSizeBytes = DefaultMaxFileSizeBytes)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
@@ -38,6 +40,17 @@ namespace _3DWriter.Core
                     Success = false,
                     HasTextLayer = false,
                     Message = $"File not found: {filePath}"
+                };
+            }
+
+            long fileLength = new FileInfo(filePath).Length;
+            if (maxFileSizeBytes > 0 && fileLength > maxFileSizeBytes)
+            {
+                return new DocumentImportResult
+                {
+                    Success = false,
+                    HasTextLayer = false,
+                    Message = $"File '{Path.GetFileName(filePath)}' is too large ({fileLength / (1024.0 * 1024.0):0.1} MB). Maximum allowed size is {maxFileSizeBytes / (1024.0 * 1024.0):0.1} MB."
                 };
             }
 
@@ -81,7 +94,8 @@ namespace _3DWriter.Core
 
         private static DocumentImportResult ImportDocx(string filePath)
         {
-            using WordprocessingDocument doc = WordprocessingDocument.Open(filePath, false);
+            using FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using WordprocessingDocument doc = WordprocessingDocument.Open(fs, false);
             Body? body = doc.MainDocumentPart?.Document?.Body;
             if (body == null)
             {

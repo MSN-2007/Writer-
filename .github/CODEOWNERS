@@ -1,0 +1,34 @@
+# Default owner / Integrator
+* @MSN-2007
+
+# Core plotting, G-code, layout, import, and config engine
+/3DWriter/Core/ @MSN-2007
+
+# WinForms UI and Designer files (single-owner changes only)
+/3DWriter/Form1.cs @MSN-2007
+/3DWriter/Form1.Designer.cs @MSN-2007
+/3DWriter/Form1.resx @MSN-2007
+/3DWriter/MachineProfileForm.cs @MSN-2007
+/3DWriter/GCodeSimulatorForm.cs @MSN-2007
+/3DWriter/AboutBox1.* @MSN-2007
+
+# Tests
+/3DWriter.Tests/ @MSN-2007
+
+# Build, CI, and lockfiles
+/.github/ @MSN-2007
+/Directory.Build.props @MSN-2007
+/Directory.Packages.props @MSN-2007
+/global.json @MSN-2007
+/3DWriter/packages.lock.json @MSN-2007
+/3DWriter.Tests/packages.lock.json @MSN-2007
+
+# Hershey font data (immutable upstream assets)
+/3DWriter/fonts/ @MSN-2007
+
+# Documentation & governance
+/docs/ @MSN-2007
+/AGENTS.md @MSN-2007
+/AGENT.md @MSN-2007
+/CONTRIBUTING.md @MSN-2007
+/README.md @MSN-2007

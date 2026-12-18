@@ -6,6 +6,9 @@ namespace _3DWriter.Core
 {
     public class MachineProfile
     {
+        public const int CurrentSchemaVersion = 1;
+
+        public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public string ProfileName { get; set; } = "DIY Core-XY Pen Plotter (Unverified Defaults)";
         public double MaxMachineWidthMm { get; set; } = 240.0;
         public double MaxMachineDepthMm { get; set; } = 300.0;
@@ -39,6 +42,7 @@ namespace _3DWriter.Core
         {
             return new MachineProfile
             {
+                SchemaVersion = SchemaVersion,
                 ProfileName = ProfileName,
                 MaxMachineWidthMm = MaxMachineWidthMm,
                 MaxMachineDepthMm = MaxMachineDepthMm,
@@ -63,8 +67,9 @@ namespace _3DWriter.Core
             MachineProfile? loaded = SafeConfigStorage.LoadJsonWithBackup<MachineProfile>(targetPath, JsonOptions, out bool recoveredFromBackup);
             if (loaded != null)
             {
+                bool migrated = loaded.SchemaVersion < CurrentSchemaVersion;
                 loaded.Normalize();
-                if (recoveredFromBackup)
+                if (migrated || recoveredFromBackup)
                 {
                     loaded.Save(targetPath);
                 }
@@ -78,6 +83,8 @@ namespace _3DWriter.Core
 
         public void Normalize()
         {
+            if (SchemaVersion < CurrentSchemaVersion)
+                SchemaVersion = CurrentSchemaVersion;
             if (string.IsNullOrWhiteSpace(ProfileName))
                 ProfileName = "DIY Core-XY Pen Plotter (Unverified Defaults)";
             if (MaxMachineWidthMm <= 0) MaxMachineWidthMm = 240.0;

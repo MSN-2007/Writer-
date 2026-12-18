@@ -1,0 +1,57 @@
+# AGENTS.md — Multi-Agent & Contributor Guide
+
+This repository is a `.NET 8.0` Windows Forms fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) adapted into a **GRBL Pen-Plotter Handwriting Generator**.
+
+## 1. Repository Map & Data Flow
+```
+  Input (.txt/.docx/.pdf or RichTextBox)
+    └─> DocumentImporter (size-capped, plain text + DOCX DocumentTables)
+          └─> CharacterFilter (removes emojis, Greek letters, unsupported glyphs)
+                └─> PlotSessionService / TextLayoutEngine (word-wrap, equations, tables, pagination)
+                      ├─> Offscreen Preview (debounced 300ms async Task.Run)
+                      └─> GCodeGenerator (bounds check, AllowNegativeTravel, collinear merge, GRBL emit)
+                            └─> .gcode file(s) ──> GCodeSimulator (independent .gcode parser & metrics)
+```
+
+- `3DWriter/Core/`: **Pure, UI-independent** plotting, layout, import, config, and simulation engine. Must never reference `System.Windows.Forms` UI controls or dialogs.
+- `3DWriter/`: Thin WinForms shell (`Form1.cs`, `MachineProfileForm.cs`, `GCodeSimulatorForm.cs`, `AboutBox1.cs`).
+- `3DWriter.Tests/`: xUnit core, golden G-code, differential simulator, import fixture, config migration, and fuzz/benchmark tests.
+- `docs/`: Architecture, JSON schema contracts, GRBL dialect spec, workstream briefs, hardware dry-run checklist, UI smoke checklist.
+- `scripts/verify.ps1`: Local pre-PR verification script.
+
+## 2. Exact Build, Test, & Format Commands
+```powershell
+dotnet restore 3DWriter.sln --locked-mode
+dotnet build 3DWriter.sln --no-restore --configuration Debug
+dotnet test 3DWriter.sln --no-build --configuration Debug --verbosity minimal
+dotnet format 3DWriter.sln --no-restore --verify-no-changes
+pwsh scripts/verify.ps1
+```
+
+## 3. Core vs. UI Boundaries
+- All business logic, bounds validation, pagination, G-code emission, G-code simulation, config persistence, and export orchestration belong in `3DWriter/Core/` (including `PlotSessionService`).
+- `Form1.cs` only binds controls, runs debounced preview scheduling, shows dialogs, and delegates work to `3DWriter/Core/`.
+
+## 4. Owned & Forbidden Files
+| Category | Files | Rule |
+|----------|-------|------|
+| **Immutable** | `3DWriter/fonts/**` | **NEVER modify.** |
+| **Single-Owner UI** | `Form1.cs`, `Form1.Designer.cs`, `Form1.resx` | Only one owner/PR at a time after core APIs settle. |
+| **Single-Owner Core** | `GCodeGenerator.cs`, `MachineProfile.cs`, `AppSettings.cs` | Contract-first changes only (update schema, callers, tests together). |
+| **Governance & Lockfiles** | `.github/**`, `Directory.*.props`, `global.json`, `**/packages.lock.json` | Platform/Integrator owner only. |
+| **Uncommitted State** | `machine_profile.json`, `app_settings.json`, `presets/`, `bin/`, `obj/` | Gitignored; never commit. |
+
+## 5. Parallel Agent Workflow & Integrator Role
+- **One task = one issue = one branch & git worktree**:
+  ```powershell
+  git worktree add ../3DWriter-<task> -b agent/<task-id> main
+  ```
+- **Never push directly to `main`**: Open a PR using `.github/PULL_REQUEST_TEMPLATE.md` targeting `main`.
+- **Integrator / Lead Role**: Merges approved PRs in dependency order, resolves cross-workstream conflicts, runs full CI (`Debug` + `Release` + coverage), and manages `version.txt`, `AssemblyInfo.cs`, `CHANGELOG.md`, and release tags.
+
+## 6. Definition of Done & Safety Rules
+1. `pwsh scripts/verify.ps1` passes (`0` warnings, `0` errors, formatting clean, `git diff --check` clean).
+2. Automated tests added/updated for every behavior change (core coverage target >= 80%).
+3. `CultureInfo.InvariantCulture` used for all numeric parsing/formatting (`.` decimal separator, never `,`).
+4. **No Hardware Claims**: Never claim real hardware has been tested unless a physical dry run & plot have actually been executed. Keep machine defaults labeled as unverified placeholders.
+5. **No Secrets**: Never commit tokens, credentials, or private user documents.

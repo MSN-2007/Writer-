@@ -1,0 +1,66 @@
+name: Agent / Contributor Task
+description: Scoped task specification for parallel agent or contributor work
+title: "[Task]: "
+labels: ["task"]
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & Goal
+      description: One-task-per-PR summary of what this issue changes and why.
+    validations:
+      required: true
+  - type: textarea
+    id: allowed-files
+    attributes:
+      label: Allowed Files
+      description: Exact files or directories this task is permitted to modify.
+      placeholder: |
+        - 3DWriter/Core/SomeFile.cs
+        - 3DWriter.Tests/SomeTests.cs
+    validations:
+      required: true
+  - type: textarea
+    id: forbidden-files
+    attributes:
+      label: Forbidden Files
+      description: Files this task must NOT modify (e.g., 3DWriter/fonts/, Form1.Designer.cs, .github/, lockfiles).
+      value: |
+        - 3DWriter/fonts/**
+        - 3DWriter/Form1.Designer.cs (unless UI-approved)
+        - .github/** and Directory.*.props (unless platform-owner)
+        - **/packages.lock.json (unless dependency-owner)
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Upstream issues, shared contracts, or merge-order prerequisites.
+      value: "None"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Measurable conditions that define "done".
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: Required Tests
+      description: Automated unit/golden/simulator tests to add or update.
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk Level
+      options:
+        - Low (docs/tests only)
+        - Medium (core logic / layout / import)
+        - High (G-code output / bounds / axis mapping / config schema)
+    validations:
+      required: true

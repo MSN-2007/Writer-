@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MachineProfile",
+  "type": "object",
+  "required": ["SchemaVersion", "MaxMachineWidthMm", "MaxMachineDepthMm", "PenUpCommand", "PenDownCommand"],
+  "properties": {
+    "SchemaVersion": { "type": "integer", "minimum": 1, "default": 1 },
+    "ProfileName": { "type": "string" },
+    "MaxMachineWidthMm": { "type": "number", "exclusiveMinimum": 0, "default": 240.0 },
+    "MaxMachineDepthMm": { "type": "number", "exclusiveMinimum": 0, "default": 300.0 },
+    "DefaultPageWidthMm": { "type": "number", "exclusiveMinimum": 0, "default": 210.0 },
+    "DefaultPageHeightMm": { "type": "number", "exclusiveMinimum": 0, "default": 297.0 },
+    "PenUpCommand": { "type": "string", "minLength": 1, "default": "M3 S300" },
+    "PenDownCommand": { "type": "string", "minLength": 1, "default": "M3 S650" },
+    "PenMoveWaitSeconds": { "type": "number", "minimum": 0, "default": 0.3 },
+    "InvertX": { "type": "boolean", "default": false },
+    "InvertY": { "type": "boolean", "default": false },
+    "SwapXY": { "type": "boolean", "default": false },
+    "AllowNegativeTravel": { "type": "boolean", "default": false },
+    "DefaultTravelSpeedMmPerSec": { "type": "number", "exclusiveMinimum": 0, "default": 120.0 },
+    "DefaultDrawSpeedMmPerSec": { "type": "number", "exclusiveMinimum": 0, "default": 50.0 },
+    "CollinearToleranceMm": { "type": "number", "minimum": 0, "default": 0.05 }
+  }
+}

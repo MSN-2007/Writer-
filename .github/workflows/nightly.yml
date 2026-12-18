@@ -1,0 +1,41 @@
+name: Nightly Packaging & Benchmarks
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-and-bench:
+    name: Portable Publish & Benchmarks
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CI: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore with lockfiles
+        run: dotnet restore 3DWriter.sln --locked-mode
+
+      - name: Run full test suite (including benchmarks)
+        run: dotnet test 3DWriter.sln --no-restore --configuration Release
+
+      - name: Publish framework-dependent portable build
+        run: dotnet publish 3DWriter/3DWriter.csproj --no-restore --configuration Release -o artifacts/portable
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3DWriter-portable-win
+          path: artifacts/portable/**
