@@ -23,6 +23,8 @@ namespace _3DWriter.Core
         public int HandwritingVariationPercent { get; set; } = 0;
         public int VariationSeed { get; set; } = 42;
         public bool SingleFileWithM0 { get; set; } = false;
+        public bool DrawTables { get; set; } = false;
+        public bool DrawEquations { get; set; } = false;
         public bool SimpleFontsOnly { get; set; } = false;
         public int PreviewMultiplier { get; set; } = 2;
         public bool DryRun { get; set; } = true;

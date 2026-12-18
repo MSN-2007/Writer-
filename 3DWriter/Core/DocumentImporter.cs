@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -10,10 +11,18 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace _3DWriter.Core
 {
+    public sealed class DocumentTable
+    {
+        public int AnchorLineIndex { get; init; } // 0-based line index in ExtractedText where the table starts
+        public IReadOnlyList<IReadOnlyList<string>> Rows { get; init; } = Array.Empty<IReadOnlyList<string>>();
+        public int ColumnCount => Rows.Count == 0 ? 0 : Rows.Max(r => r.Count);
+    }
+
     public sealed class DocumentImportResult
     {
         public bool Success { get; init; }
         public string ExtractedText { get; init; } = string.Empty;
+        public IReadOnlyList<DocumentTable> Tables { get; init; } = Array.Empty<DocumentTable>();
         public bool HasTextLayer { get; init; } = true;
         public string Message { get; init; } = string.Empty;
     }
@@ -86,19 +95,43 @@ namespace _3DWriter.Core
             }
 
             StringBuilder sb = new StringBuilder();
+            List<DocumentTable> tables = new List<DocumentTable>();
+            int lineIndex = 0;
+
             foreach (var element in body.ChildElements)
             {
                 if (element is Paragraph p)
                 {
-                    sb.AppendLine(ExtractParagraphText(p));
+                    string pText = ExtractParagraphText(p).Replace("\r\n", "\n");
+                    string[] pLines = pText.Split('\n');
+                    foreach (string pl in pLines)
+                    {
+                        sb.AppendLine(pl);
+                        lineIndex++;
+                    }
                 }
                 else if (element is Table tbl)
                 {
+                    int startLine = lineIndex;
+                    List<IReadOnlyList<string>> rows = new List<IReadOnlyList<string>>();
+
                     foreach (TableRow row in tbl.Elements<TableRow>())
                     {
                         var cellTexts = row.Elements<TableCell>()
-                            .Select(c => string.Join(" ", c.Elements<Paragraph>().Select(ExtractParagraphText)).Trim());
+                            .Select(c => string.Join(" ", c.Elements<Paragraph>().Select(ExtractParagraphText)).Trim())
+                            .ToList();
+                        rows.Add(cellTexts);
                         sb.AppendLine(string.Join(" | ", cellTexts));
+                        lineIndex++;
+                    }
+
+                    if (rows.Count > 0)
+                    {
+                        tables.Add(new DocumentTable
+                        {
+                            AnchorLineIndex = startLine,
+                            Rows = rows
+                        });
                     }
                 }
             }
@@ -108,6 +141,7 @@ namespace _3DWriter.Core
             {
                 Success = true,
                 ExtractedText = text,
+                Tables = tables,
                 HasTextLayer = !string.IsNullOrWhiteSpace(text)
             };
         }
@@ -172,6 +206,7 @@ namespace _3DWriter.Core
             {
                 Success = true,
                 ExtractedText = normalized,
+                Tables = Array.Empty<DocumentTable>(), // PDF tables are always treated as plain text
                 HasTextLayer = true
             };
         }

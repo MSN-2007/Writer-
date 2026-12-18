@@ -10,6 +10,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using _3DWriter.Core;
 
@@ -22,20 +24,36 @@ namespace _3DWriter
         private AppSettings _appSettings = new AppSettings();
         private PagedLayoutResult _currentLayout;
         private MultiPageGCodeResult _lastMultiPageResult;
+        private IReadOnlyList<DocumentTable> _importedTables = Array.Empty<DocumentTable>();
         private int _currentPageIndex = 0;
 
         private string _lastFilename = string.Empty;
         private string _lastGeneratedGCode = string.Empty;
         private bool _appFault = false;
         private bool _suppressUiSync = false;
+        private bool _applyingHighlight = false;
         private bool _hadSkipHighlights = false;
         private int _previewMag = 2;
+
+        private readonly System.Windows.Forms.Timer _livePreviewTimer = new System.Windows.Forms.Timer { Interval = 300 };
+        private int _previewVersion = 0;
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
 
         public Form1()
         {
             InitializeComponent();
+            _livePreviewTimer.Tick += LivePreviewTimer_Tick;
+
+            tb_input.TextChanged += LivePreviewOption_Changed;
+            offsetx.TextChanged += LivePreviewOption_Changed;
+            marginRight.TextChanged += LivePreviewOption_Changed;
+            offsety.TextChanged += LivePreviewOption_Changed;
+            marginBottom.TextChanged += LivePreviewOption_Changed;
+            lspacing.TextChanged += LivePreviewOption_Changed;
+            ruledPitch.TextChanged += LivePreviewOption_Changed;
+            letspacing.TextChanged += LivePreviewOption_Changed;
+            tbVariationSeed.TextChanged += LivePreviewOption_Changed;
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -189,6 +207,8 @@ namespace _3DWriter
                 lblVariationVal.Text = $"{trackBarVariation.Value}%";
                 tbVariationSeed.Text = preset.VariationSeed.ToString(CultureInfo.InvariantCulture);
                 chkSingleFileM0.Checked = preset.SingleFileWithM0;
+                chkDrawTables.Checked = preset.DrawTables;
+                chkDrawEquations.Checked = preset.DrawEquations;
 
                 if (!string.IsNullOrWhiteSpace(preset.FontName))
                 {
@@ -250,6 +270,8 @@ namespace _3DWriter
                 lblVariationVal.Text = $"{trackBarVariation.Value}%";
                 tbVariationSeed.Text = _appSettings.VariationSeed.ToString(CultureInfo.InvariantCulture);
                 chkSingleFileM0.Checked = _appSettings.SingleFileWithM0;
+                chkDrawTables.Checked = _appSettings.DrawTables;
+                chkDrawEquations.Checked = _appSettings.DrawEquations;
                 dryrun.Checked = _appSettings.DryRun;
 
                 toolStripButton2.Checked = _appSettings.SimpleFontsOnly;
@@ -312,6 +334,8 @@ namespace _3DWriter
             _appSettings.HandwritingVariationPercent = trackBarVariation.Value;
             _appSettings.VariationSeed = int.TryParse(tbVariationSeed.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed) ? seed : 42;
             _appSettings.SingleFileWithM0 = chkSingleFileM0.Checked;
+            _appSettings.DrawTables = chkDrawTables.Checked;
+            _appSettings.DrawEquations = chkDrawEquations.Checked;
             _appSettings.DefaultFont = FontComboBox.Text;
             _appSettings.SimpleFontsOnly = toolStripButton2.Checked;
             _appSettings.DryRun = dryrun.Checked;
@@ -394,7 +418,9 @@ namespace _3DWriter
                 LetterSpacingUnits = letterSpacing,
                 HandwritingVariationPercent = trackBarVariation.Value,
                 VariationSeed = seed,
-                SingleFileWithM0 = chkSingleFileM0.Checked
+                SingleFileWithM0 = chkSingleFileM0.Checked,
+                DrawTables = chkDrawTables.Checked,
+                DrawEquations = chkDrawEquations.Checked
             };
 
             options = new GCodeGenerationOptions
@@ -431,6 +457,7 @@ namespace _3DWriter
                 int selLen = tb_input.SelectionLength;
 
                 tb_input.SuspendLayout();
+                _applyingHighlight = true;
                 try
                 {
                     tb_input.SelectAll();
@@ -451,6 +478,7 @@ namespace _3DWriter
                 }
                 finally
                 {
+                    _applyingHighlight = false;
                     tb_input.ResumeLayout();
                 }
 
@@ -516,7 +544,8 @@ namespace _3DWriter
                     filtered.FilteredText,
                     _currentFont,
                     preset,
-                    _machineProfile.CollinearToleranceMm);
+                    _machineProfile.CollinearToleranceMm,
+                    _importedTables);
 
                 if (_currentPageIndex >= _currentLayout.Pages.Count)
                     _currentPageIndex = Math.Max(0, _currentLayout.Pages.Count - 1);
@@ -621,31 +650,141 @@ namespace _3DWriter
             btnNextPage.Enabled = _currentPageIndex < total - 1;
         }
 
-        private void DrawPreviewBitmap(IReadOnlyList<PlotPolyline> polylines, PagePreset preset)
+        private void LivePreviewOption_Changed(object sender, EventArgs e)
         {
+            if (_suppressUiSync || _applyingHighlight || _currentFont == null)
+                return;
+
+            ScheduleLivePreview();
+        }
+
+        private void ScheduleLivePreview()
+        {
+            if (_suppressUiSync || _applyingHighlight || _currentFont == null)
+                return;
+
+            _livePreviewTimer.Stop();
+            _livePreviewTimer.Start();
+        }
+
+        private async void LivePreviewTimer_Tick(object sender, EventArgs e)
+        {
+            _livePreviewTimer.Stop();
+            if (_currentFont == null || IsDisposed)
+                return;
+
+            int version = Interlocked.Increment(ref _previewVersion);
+
+            SyncUiToModels();
+            double pageW = ParseDouble(bedwidth.Text, _machineProfile.DefaultPageWidthMm);
+            double pageH = ParseDouble(beddepth.Text, _machineProfile.DefaultPageHeightMm);
+            double marginL = Math.Max(0.0, ParseDouble(offsetx.Text, 20.0));
+            double marginR = Math.Max(0.0, ParseDouble(marginRight.Text, 20.0));
+            double marginT = Math.Max(0.0, ParseDouble(offsety.Text, 20.0));
+            double marginB = Math.Max(0.0, ParseDouble(marginBottom.Text, 20.0));
+            if (pageW <= 10 || pageH <= 10 || marginL + marginR >= pageW - 2.0 || marginT + marginB >= pageH - 2.0)
+                return;
+
+            CharacterFilterResult filtered = ApplyCharacterFilterAndHighlight();
+            string textSnapshot = filtered.FilteredText;
+            HersheyFont fontSnapshot = _currentFont;
+            IReadOnlyList<DocumentTable> tablesSnapshot = _importedTables;
+            int magSnapshot = _previewMag;
             int bmpW = Math.Max(10, pb_preview.Width);
             int bmpH = Math.Max(10, pb_preview.Height);
+            int pageIdxSnapshot = _currentPageIndex;
+            double tolSnapshot = _machineProfile.CollinearToleranceMm;
 
+            PagePreset presetSnapshot = new PagePreset
+            {
+                PresetName = cboPreset.SelectedItem as string ?? "Custom",
+                PageSizeName = cboPageSize.Text,
+                PageWidthMm = pageW,
+                PageHeightMm = pageH,
+                MarginLeftMm = marginL,
+                MarginRightMm = marginR,
+                MarginTopMm = marginT,
+                MarginBottomMm = marginB,
+                FontName = FontComboBox.Text,
+                FontScale = Math.Max(0.01, ParseDouble(fontscale_value.Text, 0.2)),
+                LineSpacingMm = ParseDouble(lspacing.Text, 2.0),
+                RuledLinePitchMm = Math.Max(0.0, ParseDouble(ruledPitch.Text, 0.0)),
+                LetterSpacingUnits = ParseDouble(letspacing.Text, 0.0),
+                HandwritingVariationPercent = trackBarVariation.Value,
+                VariationSeed = int.TryParse(tbVariationSeed.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) ? s : 42,
+                SingleFileWithM0 = chkSingleFileM0.Checked,
+                DrawTables = chkDrawTables.Checked,
+                DrawEquations = chkDrawEquations.Checked
+            };
+
+            toolStripStatusLabel3.Text = "Updating preview...";
+
+            var bgResult = await Task.Run(() =>
+            {
+                PagedLayoutResult layout = TextLayoutEngine.LayoutText(
+                    textSnapshot,
+                    fontSnapshot,
+                    presetSnapshot,
+                    tolSnapshot,
+                    tablesSnapshot);
+
+                int targetIdx = Math.Clamp(pageIdxSnapshot, 0, Math.Max(0, layout.Pages.Count - 1));
+                Bitmap bmp = RenderPreviewBitmapOffscreen(
+                    layout.Pages[targetIdx].Polylines,
+                    presetSnapshot,
+                    fontSnapshot,
+                    magSnapshot,
+                    bmpW,
+                    bmpH);
+
+                return (layout, targetIdx, bmp);
+            });
+
+            // Discard stale render if user kept typing or changed settings
+            if (IsDisposed || version != Volatile.Read(ref _previewVersion))
+            {
+                bgResult.bmp.Dispose();
+                return;
+            }
+
+            _currentLayout = bgResult.layout;
+            _currentPageIndex = bgResult.targetIdx;
+            UpdatePageNavUi();
+
+            Image oldImage = pb_preview.Image;
+            pb_preview.Image = bgResult.bmp;
+            oldImage?.Dispose();
+
+            toolStripStatusLabel3.Text =
+                $"Pages: {_currentLayout.Pages.Count} | Points: {_currentLayout.OriginalPointCount} -> {_currentLayout.SimplifiedPointCount}";
+        }
+
+        private static Bitmap RenderPreviewBitmapOffscreen(
+            IReadOnlyList<PlotPolyline> polylines,
+            PagePreset preset,
+            HersheyFont font,
+            int previewMag,
+            int bmpW,
+            int bmpH)
+        {
             Bitmap preview = new Bitmap(bmpW, bmpH);
             using (Graphics g = Graphics.FromImage(preview))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.White);
 
-                float pageWpx = (float)(preset.PageWidthMm * _previewMag);
-                float pageHpx = (float)(preset.PageHeightMm * _previewMag);
-                float marginLpx = (float)(preset.MarginLeftMm * _previewMag);
-                float marginTpx = (float)(preset.MarginTopMm * _previewMag);
-                float marginRpx = (float)((preset.PageWidthMm - preset.MarginRightMm) * _previewMag);
-                float marginBpx = (float)((preset.PageHeightMm - preset.MarginBottomMm) * _previewMag);
+                float pageWpx = (float)(preset.PageWidthMm * previewMag);
+                float pageHpx = (float)(preset.PageHeightMm * previewMag);
+                float marginLpx = (float)(preset.MarginLeftMm * previewMag);
+                float marginTpx = (float)(preset.MarginTopMm * previewMag);
+                float marginRpx = (float)((preset.PageWidthMm - preset.MarginRightMm) * previewMag);
+                float marginBpx = (float)((preset.PageHeightMm - preset.MarginBottomMm) * previewMag);
 
-                // Page outline
                 using (Pen pagePen = new Pen(Color.DimGray, 1.5f))
                 {
                     g.DrawRectangle(pagePen, 0, 0, Math.Min(bmpW - 1, pageWpx), Math.Min(bmpH - 1, pageHpx));
                 }
 
-                // Margin guide rectangle
                 using (Pen marginPen = new Pen(Color.FromArgb(90, 220, 40, 40), 1.2f) { DashStyle = DashStyle.Dash })
                 {
                     if (marginRpx > marginLpx && marginBpx > marginTpx)
@@ -654,16 +793,15 @@ namespace _3DWriter
                     }
                 }
 
-                // Ruled line guides when fixed ruled pitch is set
-                if (preset.RuledLinePitchMm > 0 && _currentFont != null)
+                if (preset.RuledLinePitchMm > 0 && font != null)
                 {
-                    double baselineOffsetMm = _currentFont.Height * preset.FontScale * 0.75;
+                    double baselineOffsetMm = font.Height * preset.FontScale * 0.75;
                     using Pen rulePen = new Pen(Color.FromArgb(55, 70, 150, 220), 1f);
                     for (double yMm = preset.MarginTopMm + baselineOffsetMm;
                          yMm <= preset.PageHeightMm - preset.MarginBottomMm + 0.01;
                          yMm += preset.RuledLinePitchMm)
                     {
-                        float yPx = (float)(yMm * _previewMag);
+                        float yPx = (float)(yMm * previewMag);
                         g.DrawLine(rulePen, marginLpx, yPx, marginRpx, yPx);
                     }
                 }
@@ -678,14 +816,22 @@ namespace _3DWriter
                             PlotPoint b = poly.Points[i];
                             g.DrawLine(
                                 strokePen,
-                                (float)(a.X * _previewMag),
-                                (float)(a.Y * _previewMag),
-                                (float)(b.X * _previewMag),
-                                (float)(b.Y * _previewMag));
+                                (float)(a.X * previewMag),
+                                (float)(a.Y * previewMag),
+                                (float)(b.X * previewMag),
+                                (float)(b.Y * previewMag));
                         }
                     }
                 }
             }
+            return preview;
+        }
+
+        private void DrawPreviewBitmap(IReadOnlyList<PlotPolyline> polylines, PagePreset preset)
+        {
+            int bmpW = Math.Max(10, pb_preview.Width);
+            int bmpH = Math.Max(10, pb_preview.Height);
+            Bitmap preview = RenderPreviewBitmapOffscreen(polylines, preset, _currentFont, _previewMag, bmpW, bmpH);
 
             Image oldImage = pb_preview.Image;
             pb_preview.Image = preview;
@@ -738,6 +884,7 @@ namespace _3DWriter
             }
 
             tb_input.Text = importResult.ExtractedText;
+            _importedTables = importResult.Tables;
             _currentPageIndex = 0;
 
             CharacterFilterResult filterResult = ApplyCharacterFilterAndHighlight();
@@ -876,6 +1023,7 @@ namespace _3DWriter
         private void trackBarVariation_Scroll(object sender, EventArgs e)
         {
             lblVariationVal.Text = $"{trackBarVariation.Value}%";
+            ScheduleLivePreview();
         }
 
         private static string PromptForText(string title, string prompt, string defaultValue)
@@ -1012,6 +1160,7 @@ namespace _3DWriter
         {
             fontscale_value.Text = (trackBar1.Value / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
             update_font_size();
+            ScheduleLivePreview();
         }
 
         private void fontscale_value_DoubleClick(object sender, EventArgs e)
@@ -1019,28 +1168,40 @@ namespace _3DWriter
             fontscale_value.Text = "0.2";
             trackBar1.Value = 20;
             update_font_size();
+            ScheduleLivePreview();
         }
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
+            _livePreviewTimer.Stop();
+            _livePreviewTimer.Dispose();
             SaveSettings();
         }
 
         private void bedwidth_TextChanged(object sender, EventArgs e)
         {
             update_bed_size();
-            if (!_suppressUiSync) SyncPageSizeDropdownFromDimensions();
+            if (!_suppressUiSync)
+            {
+                SyncPageSizeDropdownFromDimensions();
+                ScheduleLivePreview();
+            }
         }
 
         private void beddepth_TextChanged(object sender, EventArgs e)
         {
             update_bed_size();
-            if (!_suppressUiSync) SyncPageSizeDropdownFromDimensions();
+            if (!_suppressUiSync)
+            {
+                SyncPageSizeDropdownFromDimensions();
+                ScheduleLivePreview();
+            }
         }
 
         private void FontComboBox_SelectedIndexChanged(object sender, EventArgs e)
         {
             load_font(FontComboBox.Text);
+            ScheduleLivePreview();
         }
 
         private void aboutToolStripMenuItem1_Click(object sender, EventArgs e)
@@ -1096,9 +1257,9 @@ namespace _3DWriter
             render_stuff(false);
         }
 
-        private void preview_mag1_Click(object sender, EventArgs e) => update_bed_size();
-        private void preview_mag2_Click(object sender, EventArgs e) => update_bed_size();
-        private void preview_mag4_Click(object sender, EventArgs e) => update_bed_size();
+        private void preview_mag1_Click(object sender, EventArgs e) { update_bed_size(); ScheduleLivePreview(); }
+        private void preview_mag2_Click(object sender, EventArgs e) { update_bed_size(); ScheduleLivePreview(); }
+        private void preview_mag4_Click(object sender, EventArgs e) { update_bed_size(); ScheduleLivePreview(); }
 
         private void editorToolStripMenuItem_Click(object sender, EventArgs e)
         {

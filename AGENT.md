@@ -15,7 +15,8 @@ This repository is a fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWrite
   - `HersheyFont.cs`: Loads Hershey `.cmf` font files from `fonts/` using `CultureInfo.InvariantCulture` and chains segments into polylines. **Never modify files under `fonts/`.**
   - `StrokeSimplifier.cs`: Ramer-Douglas-Peucker collinear point merging to reduce tiny `G1` moves.
   - `HandwritingVariation.cs`: Deterministic per-letter jitter in position, size, slant, and baseline using a fixed seed.
-  - `TextLayoutEngine.cs`: Word-wraps text to the printable page width, handles ruled line pitch, splits into pages automatically, and preserves source line/column metadata.
+  - `TextLayoutEngine.cs`: Word-wraps text to the printable page width, handles ruled line pitch, draws optional DOCX table grids/cells, integrates `EquationParser`, splits into pages automatically, and preserves source line/column metadata.
+  - `EquationParser.cs`: Parses simple linear equations (superscripts/subscripts via `^`/`_`/Unicode scripts) while keeping Greek letters strictly filtered; replaces equations with `[EQ]` marker when disabled.
   - `CharacterFilter.cs`: Always-on filter that removes emojis, Greek letters, and characters unsupported by the selected Hershey font, returning exact spans and counts.
   - `DocumentImporter.cs`: Imports `.txt`, `.docx` (`DocumentFormat.OpenXml`), and `.pdf` (`PdfPig`) into the editable input box, flagging PDFs with no text layer.
   - `GCodeGenerator.cs`: Bounds-checks against page and machine area (reporting offending line/character), applies axis mapping (`InvertX`, `InvertY`, `SwapXY`), and emits GRBL-only G-code (`G21`, `G90`, `G92 X0 Y0`, pen commands + `G4 P<sec>`, `G0`, `G1`, `M0` page pauses, `M2`).

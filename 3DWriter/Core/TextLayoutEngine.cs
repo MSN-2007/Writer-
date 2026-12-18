@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace _3DWriter.Core
 {
@@ -22,14 +23,16 @@ namespace _3DWriter.Core
     {
         private readonly struct SourceChar
         {
-            public SourceChar(char ch, int lineNumber, int columnNumber)
+            public SourceChar(char ch, ScriptMode mode, int lineNumber, int columnNumber)
             {
                 Char = ch;
+                Mode = mode;
                 LineNumber = lineNumber;
                 ColumnNumber = columnNumber;
             }
 
             public char Char { get; }
+            public ScriptMode Mode { get; }
             public int LineNumber { get; }
             public int ColumnNumber { get; }
         }
@@ -47,7 +50,8 @@ namespace _3DWriter.Core
             string text,
             HersheyFont font,
             PagePreset preset,
-            double collinearToleranceMm)
+            double collinearToleranceMm,
+            IReadOnlyList<DocumentTable>? tables = null)
         {
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (preset == null) throw new ArgumentNullException(nameof(preset));
@@ -60,89 +64,242 @@ namespace _3DWriter.Core
             double printableWidth = Math.Max(1.0, preset.PageWidthMm - preset.MarginLeftMm - preset.MarginRightMm);
             double maxBaselineTopY = preset.PageHeightMm - preset.MarginBottomMm - charHeight;
 
-            // Step 1: Word-wrap text into physical lines preserving 1-based source line/col metadata
-            List<List<SourceChar>> wrappedLines = WrapTextToWidth(
-                text ?? string.Empty,
-                font,
-                scale,
-                letterSpacingMm,
-                printableWidth);
+            string normalized = (text ?? string.Empty).Replace("\r\n", "\n");
+            string[] paragraphs = normalized.Split('\n');
 
-            // Step 2: Paginate wrapped lines and generate polylines per page
+            // Build lookup of table anchor lines when DrawTables is enabled
+            Dictionary<int, DocumentTable> tableByStartLine = new Dictionary<int, DocumentTable>();
+            HashSet<int> tableCoveredLines = new HashSet<int>();
+            if (preset.DrawTables && tables != null && tables.Count > 0)
+            {
+                foreach (DocumentTable tbl in tables)
+                {
+                    if (tbl.Rows.Count > 0 && tbl.ColumnCount > 0)
+                    {
+                        tableByStartLine[tbl.AnchorLineIndex] = tbl;
+                        for (int r = 0; r < tbl.Rows.Count; r++)
+                        {
+                            tableCoveredLines.Add(tbl.AnchorLineIndex + r);
+                        }
+                    }
+                }
+            }
+
             List<PageLayout> pages = new List<PageLayout>();
             List<PlotPolyline> currentPagePolylines = new List<PlotPolyline>();
             double cursorY = preset.MarginTopMm;
             int currentPageLines = 0;
             int origPoints = 0;
             int simpPoints = 0;
-
             Random rng = new Random(preset.VariationSeed);
 
-            foreach (List<SourceChar> lineChars in wrappedLines)
+            void FlushPage()
             {
-                if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
+                pages.Add(new PageLayout
                 {
-                    pages.Add(new PageLayout
-                    {
-                        PageNumber = pages.Count + 1,
-                        Polylines = currentPagePolylines,
-                        LineCount = currentPageLines
-                    });
-                    currentPagePolylines = new List<PlotPolyline>();
-                    cursorY = preset.MarginTopMm;
-                    currentPageLines = 0;
+                    PageNumber = pages.Count + 1,
+                    Polylines = currentPagePolylines,
+                    LineCount = currentPageLines
+                });
+                currentPagePolylines = new List<PlotPolyline>();
+                cursorY = preset.MarginTopMm;
+                currentPageLines = 0;
+            }
+
+            void EmitGlyphRun(
+                SourceChar sc,
+                double cursorX,
+                double baselineTopY,
+                ref int oPts,
+                ref int sPts)
+            {
+                if (!font.TryGetGlyph(sc.Char, out HersheyGlyph glyph))
+                    return;
+
+                if (sc.Char == ' ' || glyph.Segments.Count == 0)
+                    return;
+
+                double gScale = sc.Mode == ScriptMode.Normal
+                    ? scale
+                    : scale * EquationParser.ScriptScaleFactor;
+                double yShift = sc.Mode switch
+                {
+                    ScriptMode.Superscript => charHeight * EquationParser.SuperscriptYOffsetFactor,
+                    ScriptMode.Subscript => charHeight * EquationParser.SubscriptYOffsetFactor,
+                    _ => 0.0
+                };
+
+                double glyphWidthMm = glyph.RealWidth * gScale;
+                double glyphHeightMm = font.Height * gScale;
+
+                List<List<PlotPoint>> rawPolylines = glyph.ToPolylines(gScale);
+                if (preset.HandwritingVariationPercent > 0)
+                {
+                    rawPolylines = HandwritingVariation.ApplyLetterVariation(
+                        rawPolylines,
+                        glyphWidthMm,
+                        glyphHeightMm,
+                        preset.HandwritingVariationPercent,
+                        rng);
                 }
 
-                double cursorX = preset.MarginLeftMm;
-                foreach (SourceChar sc in lineChars)
+                foreach (List<PlotPoint> raw in rawPolylines)
                 {
-                    if (!font.TryGetGlyph(sc.Char, out HersheyGlyph glyph))
-                        continue;
-
-                    double glyphWidthMm = glyph.RealWidth * scale;
-
-                    if (sc.Char != ' ' && glyph.Segments.Count > 0)
+                    List<PlotPoint> translated = new List<PlotPoint>(raw.Count);
+                    foreach (PlotPoint pt in raw)
                     {
-                        List<List<PlotPoint>> rawPolylines = glyph.ToPolylines(scale);
-                        if (preset.HandwritingVariationPercent > 0)
-                        {
-                            rawPolylines = HandwritingVariation.ApplyLetterVariation(
-                                rawPolylines,
-                                glyphWidthMm,
-                                charHeight,
-                                preset.HandwritingVariationPercent,
-                                rng);
-                        }
-
-                        foreach (List<PlotPoint> raw in rawPolylines)
-                        {
-                            List<PlotPoint> translated = new List<PlotPoint>(raw.Count);
-                            foreach (PlotPoint pt in raw)
-                            {
-                                translated.Add(new PlotPoint(cursorX + pt.X, cursorY + pt.Y));
-                            }
-
-                            origPoints += translated.Count;
-                            List<PlotPoint> simplified = StrokeSimplifier.SimplifyPolyline(translated, collinearToleranceMm);
-                            simpPoints += simplified.Count;
-
-                            if (simplified.Count >= 2)
-                            {
-                                currentPagePolylines.Add(new PlotPolyline(
-                                    simplified,
-                                    sc.LineNumber,
-                                    sc.ColumnNumber,
-                                    sc.Char,
-                                    $"Line {sc.LineNumber}, Char {sc.ColumnNumber} ('{sc.Char}')"));
-                            }
-                        }
+                        translated.Add(new PlotPoint(cursorX + pt.X, baselineTopY + yShift + pt.Y));
                     }
 
-                    cursorX += glyphWidthMm + letterSpacingMm;
+                    oPts += translated.Count;
+                    List<PlotPoint> simplified = StrokeSimplifier.SimplifyPolyline(translated, collinearToleranceMm);
+                    sPts += simplified.Count;
+
+                    if (simplified.Count >= 2)
+                    {
+                        currentPagePolylines.Add(new PlotPolyline(
+                            simplified,
+                            sc.LineNumber,
+                            sc.ColumnNumber,
+                            sc.Char,
+                            $"Line {sc.LineNumber}, Char {sc.ColumnNumber} ('{sc.Char}')"));
+                    }
+                }
+            }
+
+            for (int pIdx = 0; pIdx < paragraphs.Length; pIdx++)
+            {
+                if (tableByStartLine.TryGetValue(pIdx, out DocumentTable? table))
+                {
+                    int colCount = table.ColumnCount;
+                    double colWidth = printableWidth / colCount;
+                    double cellPadX = Math.Min(2.0, colWidth * 0.08);
+                    double cellPadY = 1.5;
+                    double cellInnerWidth = Math.Max(1.0, colWidth - 2 * cellPadX);
+
+                    for (int rIdx = 0; rIdx < table.Rows.Count; rIdx++)
+                    {
+                        IReadOnlyList<string> row = table.Rows[rIdx];
+                        List<List<List<SourceChar>>> wrappedCells = new List<List<List<SourceChar>>>(colCount);
+                        int maxCellLines = 1;
+
+                        for (int cIdx = 0; cIdx < colCount; cIdx++)
+                        {
+                            string rawCell = cIdx < row.Count ? row[cIdx] : string.Empty;
+                            // Filter Greek letters and unsupported characters inside table cells
+                            string filteredCell = CharacterFilter.Filter(rawCell, font).FilteredText;
+                            if (!preset.DrawEquations && EquationParser.ContainsEquationSyntax(filteredCell))
+                            {
+                                filteredCell = EquationParser.ReplaceWithMarker(filteredCell);
+                            }
+
+                            var cellLines = WrapParagraphToWidth(
+                                filteredCell,
+                                pIdx + rIdx + 1,
+                                font,
+                                scale,
+                                letterSpacingMm,
+                                cellInnerWidth,
+                                preset.DrawEquations);
+
+                            wrappedCells.Add(cellLines);
+                            if (cellLines.Count > maxCellLines)
+                                maxCellLines = cellLines.Count;
+                        }
+
+                        double rowHeight = Math.Max(linePitchMm + cellPadY, (maxCellLines * linePitchMm) + cellPadY);
+                        if (currentPageLines > 0 && cursorY + rowHeight > preset.PageHeightMm - preset.MarginBottomMm + 1e-6)
+                        {
+                            FlushPage();
+                        }
+
+                        double tableLeft = preset.MarginLeftMm;
+                        double rowTop = cursorY;
+                        double rowBottom = Math.Min(rowTop + rowHeight, preset.PageHeightMm - preset.MarginBottomMm);
+
+                        // Top border of row (and bottom border)
+                        AddLinePolyline(currentPagePolylines, tableLeft, rowTop, tableLeft + printableWidth, rowTop, pIdx + rIdx + 1, "Table border", ref origPoints, ref simpPoints);
+                        AddLinePolyline(currentPagePolylines, tableLeft, rowBottom, tableLeft + printableWidth, rowBottom, pIdx + rIdx + 1, "Table border", ref origPoints, ref simpPoints);
+
+                        // Vertical column borders + cell text
+                        for (int cIdx = 0; cIdx <= colCount; cIdx++)
+                        {
+                            double x = tableLeft + cIdx * colWidth;
+                            AddLinePolyline(currentPagePolylines, x, rowTop, x, rowBottom, pIdx + rIdx + 1, "Table border", ref origPoints, ref simpPoints);
+
+                            if (cIdx < colCount)
+                            {
+                                double textY = rowTop + cellPadY * 0.5;
+                                foreach (var lineChars in wrappedCells[cIdx])
+                                {
+                                    double textX = x + cellPadX;
+                                    foreach (SourceChar sc in lineChars)
+                                    {
+                                        EmitGlyphRun(sc, textX, textY, ref origPoints, ref simpPoints);
+                                        textX += MeasureCharAdvance(sc, font, scale, letterSpacingMm);
+                                    }
+                                    textY += linePitchMm;
+                                }
+                            }
+                        }
+
+                        cursorY = rowBottom;
+                        currentPageLines += maxCellLines;
+                    }
+
+                    cursorY += linePitchMm * 0.35;
+                    continue;
                 }
 
-                cursorY += linePitchMm;
-                currentPageLines++;
+                if (tableCoveredLines.Contains(pIdx))
+                {
+                    continue;
+                }
+
+                string para = paragraphs[pIdx];
+                int lineNumber = pIdx + 1;
+
+                if (para.Length == 0)
+                {
+                    if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
+                        FlushPage();
+                    cursorY += linePitchMm;
+                    currentPageLines++;
+                    continue;
+                }
+
+                string effectivePara = para;
+                if (!preset.DrawEquations && EquationParser.ContainsEquationSyntax(para))
+                {
+                    effectivePara = EquationParser.ReplaceWithMarker(para);
+                }
+
+                List<List<SourceChar>> wrappedLines = WrapParagraphToWidth(
+                    effectivePara,
+                    lineNumber,
+                    font,
+                    scale,
+                    letterSpacingMm,
+                    printableWidth,
+                    preset.DrawEquations);
+
+                foreach (List<SourceChar> lineChars in wrappedLines)
+                {
+                    if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
+                    {
+                        FlushPage();
+                    }
+
+                    double cursorX = preset.MarginLeftMm;
+                    foreach (SourceChar sc in lineChars)
+                    {
+                        EmitGlyphRun(sc, cursorX, cursorY, ref origPoints, ref simpPoints);
+                        cursorX += MeasureCharAdvance(sc, font, scale, letterSpacingMm);
+                    }
+
+                    cursorY += linePitchMm;
+                    currentPageLines++;
+                }
             }
 
             if (currentPagePolylines.Count > 0 || pages.Count == 0)
@@ -164,120 +321,145 @@ namespace _3DWriter.Core
             };
         }
 
-        private static List<List<SourceChar>> WrapTextToWidth(
-            string text,
+        private static void AddLinePolyline(
+            List<PlotPolyline> target,
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            int lineNumber,
+            string label,
+            ref int origPoints,
+            ref int simpPoints)
+        {
+            target.Add(new PlotPolyline(
+                new[] { new PlotPoint(x1, y1), new PlotPoint(x2, y2) },
+                lineNumber,
+                0,
+                '\0',
+                label));
+            origPoints += 2;
+            simpPoints += 2;
+        }
+
+        private static List<List<SourceChar>> WrapParagraphToWidth(
+            string paragraph,
+            int lineNumber,
             HersheyFont font,
             double scale,
             double letterSpacingMm,
-            double maxWidthMm)
+            double maxWidthMm,
+            bool parseEquations)
         {
             List<List<SourceChar>> result = new List<List<SourceChar>>();
-            string normalized = text.Replace("\r\n", "\n");
-            string[] paragraphs = normalized.Split('\n');
-
-            for (int pIdx = 0; pIdx < paragraphs.Length; pIdx++)
+            if (string.IsNullOrEmpty(paragraph))
             {
-                string para = paragraphs[pIdx];
-                int lineNumber = pIdx + 1;
+                result.Add(new List<SourceChar>());
+                return result;
+            }
 
-                if (para.Length == 0)
+            List<SourceChar> stream = new List<SourceChar>(paragraph.Length);
+            if (parseEquations && EquationParser.ContainsEquationSyntax(paragraph))
+            {
+                foreach (var run in EquationParser.ParseLine(paragraph, lineNumber))
                 {
-                    result.Add(new List<SourceChar>());
-                    continue;
+                    if (!EquationParser.IsGreek(run.Char))
+                        stream.Add(new SourceChar(run.Char, run.Mode, run.SourceLine, run.SourceColumn));
                 }
-
-                // Tokenize paragraph into words and spaces while tracking exact column numbers
-                List<List<SourceChar>> tokens = TokenizeParagraph(para, lineNumber);
-                List<SourceChar> currentLine = new List<SourceChar>();
-                double currentWidth = 0.0;
-
-                foreach (List<SourceChar> token in tokens)
+            }
+            else
+            {
+                for (int i = 0; i < paragraph.Length; i++)
                 {
-                    bool isSpaceToken = token.Count > 0 && token[0].Char == ' ';
-                    double tokenWidth = MeasureWidth(token, font, scale, letterSpacingMm);
+                    char ch = paragraph[i] == '\t' ? ' ' : paragraph[i];
+                    if (!EquationParser.IsGreek(ch))
+                        stream.Add(new SourceChar(ch, ScriptMode.Normal, lineNumber, i + 1));
+                }
+            }
 
-                    if (isSpaceToken)
-                    {
-                        // Skip leading spaces on a wrapped line
-                        if (currentLine.Count == 0)
-                            continue;
+            List<List<SourceChar>> tokens = TokenizeStream(stream);
+            List<SourceChar> currentLine = new List<SourceChar>();
+            double currentWidth = 0.0;
 
-                        if (currentWidth + tokenWidth <= maxWidthMm + 1e-6)
-                        {
-                            currentLine.AddRange(token);
-                            currentWidth += tokenWidth;
-                        }
-                        else
-                        {
-                            // Wrap after spaces rather than carrying space to next line
-                            result.Add(currentLine);
-                            currentLine = new List<SourceChar>();
-                            currentWidth = 0.0;
-                        }
+            foreach (List<SourceChar> token in tokens)
+            {
+                bool isSpaceToken = token.Count > 0 && token[0].Char == ' ' && token[0].Mode == ScriptMode.Normal;
+                double tokenWidth = MeasureWidth(token, font, scale, letterSpacingMm);
+
+                if (isSpaceToken)
+                {
+                    if (currentLine.Count == 0)
                         continue;
-                    }
 
-                    // Non-space word token
-                    if (currentLine.Count > 0 && currentWidth + tokenWidth > maxWidthMm + 1e-6)
-                    {
-                        TrimTrailingSpaces(currentLine);
-                        result.Add(currentLine);
-                        currentLine = new List<SourceChar>();
-                        currentWidth = 0.0;
-                    }
-
-                    if (tokenWidth <= maxWidthMm + 1e-6)
+                    if (currentWidth + tokenWidth <= maxWidthMm + 1e-6)
                     {
                         currentLine.AddRange(token);
                         currentWidth += tokenWidth;
                     }
                     else
                     {
-                        // Word itself exceeds maxWidthMm: split mid-word character by character
-                        foreach (SourceChar sc in token)
-                        {
-                            double charAdvance = MeasureCharAdvance(sc.Char, font, scale, letterSpacingMm);
-                            if (currentLine.Count > 0 && currentWidth + charAdvance > maxWidthMm + 1e-6)
-                            {
-                                result.Add(currentLine);
-                                currentLine = new List<SourceChar>();
-                                currentWidth = 0.0;
-                            }
-                            currentLine.Add(sc);
-                            currentWidth += charAdvance;
-                        }
+                        result.Add(currentLine);
+                        currentLine = new List<SourceChar>();
+                        currentWidth = 0.0;
                     }
+                    continue;
                 }
 
-                TrimTrailingSpaces(currentLine);
-                if (currentLine.Count > 0 || result.Count == 0)
+                if (currentLine.Count > 0 && currentWidth + tokenWidth > maxWidthMm + 1e-6)
                 {
+                    TrimTrailingSpaces(currentLine);
                     result.Add(currentLine);
+                    currentLine = new List<SourceChar>();
+                    currentWidth = 0.0;
                 }
+
+                if (tokenWidth <= maxWidthMm + 1e-6)
+                {
+                    currentLine.AddRange(token);
+                    currentWidth += tokenWidth;
+                }
+                else
+                {
+                    foreach (SourceChar sc in token)
+                    {
+                        double charAdvance = MeasureCharAdvance(sc, font, scale, letterSpacingMm);
+                        if (currentLine.Count > 0 && currentWidth + charAdvance > maxWidthMm + 1e-6)
+                        {
+                            result.Add(currentLine);
+                            currentLine = new List<SourceChar>();
+                            currentWidth = 0.0;
+                        }
+                        currentLine.Add(sc);
+                        currentWidth += charAdvance;
+                    }
+                }
+            }
+
+            TrimTrailingSpaces(currentLine);
+            if (currentLine.Count > 0 || result.Count == 0)
+            {
+                result.Add(currentLine);
             }
 
             return result;
         }
 
-        private static List<List<SourceChar>> TokenizeParagraph(string paragraph, int lineNumber)
+        private static List<List<SourceChar>> TokenizeStream(List<SourceChar> stream)
         {
             List<List<SourceChar>> tokens = new List<List<SourceChar>>();
             List<SourceChar>? current = null;
             bool? currentIsSpace = null;
 
-            for (int i = 0; i < paragraph.Length; i++)
+            foreach (SourceChar sc in stream)
             {
-                char ch = paragraph[i] == '\t' ? ' ' : paragraph[i];
-                bool isSpace = ch == ' ';
-
+                bool isSpace = sc.Char == ' ' && sc.Mode == ScriptMode.Normal;
                 if (current == null || currentIsSpace != isSpace)
                 {
                     current = new List<SourceChar>();
                     tokens.Add(current);
                     currentIsSpace = isSpace;
                 }
-
-                current.Add(new SourceChar(ch, lineNumber, i + 1));
+                current.Add(sc);
             }
 
             return tokens;
@@ -288,22 +470,25 @@ namespace _3DWriter.Core
             double width = 0.0;
             foreach (SourceChar sc in chars)
             {
-                width += MeasureCharAdvance(sc.Char, font, scale, letterSpacingMm);
+                width += MeasureCharAdvance(sc, font, scale, letterSpacingMm);
             }
             return width;
         }
 
-        private static double MeasureCharAdvance(char ch, HersheyFont font, double scale, double letterSpacingMm)
+        private static double MeasureCharAdvance(SourceChar sc, HersheyFont font, double scale, double letterSpacingMm)
         {
-            if (!font.TryGetGlyph(ch, out HersheyGlyph glyph))
+            if (!font.TryGetGlyph(sc.Char, out HersheyGlyph glyph))
                 return 0.0;
 
-            return (glyph.RealWidth * scale) + letterSpacingMm;
+            double gScale = sc.Mode == ScriptMode.Normal
+                ? scale
+                : scale * EquationParser.ScriptScaleFactor;
+            return (glyph.RealWidth * gScale) + (sc.Mode == ScriptMode.Normal ? letterSpacingMm : letterSpacingMm * 0.5);
         }
 
         private static void TrimTrailingSpaces(List<SourceChar> line)
         {
-            while (line.Count > 0 && line[line.Count - 1].Char == ' ')
+            while (line.Count > 0 && line[line.Count - 1].Char == ' ' && line[line.Count - 1].Mode == ScriptMode.Normal)
             {
                 line.RemoveAt(line.Count - 1);
             }

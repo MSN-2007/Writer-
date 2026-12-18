@@ -63,6 +63,8 @@ namespace _3DWriter
             this.label28 = new System.Windows.Forms.Label();
             this.panel1 = new System.Windows.Forms.Panel();
             this.chkSingleFileM0 = new System.Windows.Forms.CheckBox();
+            this.chkDrawTables = new System.Windows.Forms.CheckBox();
+            this.chkDrawEquations = new System.Windows.Forms.CheckBox();
             this.ruledPitch = new System.Windows.Forms.TextBox();
             this.lblRuledPitchSlash = new System.Windows.Forms.Label();
             this.marginBottom = new System.Windows.Forms.TextBox();
@@ -560,6 +562,8 @@ namespace _3DWriter
             // 
             // panel1
             // 
+            this.panel1.Controls.Add(this.chkDrawEquations);
+            this.panel1.Controls.Add(this.chkDrawTables);
             this.panel1.Controls.Add(this.chkSingleFileM0);
             this.panel1.Controls.Add(this.ruledPitch);
             this.panel1.Controls.Add(this.lblRuledPitchSlash);
@@ -1060,9 +1064,31 @@ namespace _3DWriter
             this.chkSingleFileM0.Text = "Single .gcode file with M0 page pauses";
             this.chkSingleFileM0.UseVisualStyleBackColor = true;
             // 
+            // chkDrawTables
+            // 
+            this.chkDrawTables.AutoSize = true;
+            this.chkDrawTables.Location = new System.Drawing.Point(14, 413);
+            this.chkDrawTables.Name = "chkDrawTables";
+            this.chkDrawTables.Size = new System.Drawing.Size(85, 17);
+            this.chkDrawTables.TabIndex = 70;
+            this.chkDrawTables.Text = "Draw tables";
+            this.chkDrawTables.UseVisualStyleBackColor = true;
+            this.chkDrawTables.CheckedChanged += new System.EventHandler(this.LivePreviewOption_Changed);
+            // 
+            // chkDrawEquations
+            // 
+            this.chkDrawEquations.AutoSize = true;
+            this.chkDrawEquations.Location = new System.Drawing.Point(120, 413);
+            this.chkDrawEquations.Name = "chkDrawEquations";
+            this.chkDrawEquations.Size = new System.Drawing.Size(102, 17);
+            this.chkDrawEquations.TabIndex = 71;
+            this.chkDrawEquations.Text = "Draw equations";
+            this.chkDrawEquations.UseVisualStyleBackColor = true;
+            this.chkDrawEquations.CheckedChanged += new System.EventHandler(this.LivePreviewOption_Changed);
+            // 
             // button2
             // 
-            this.button2.Location = new System.Drawing.Point(14, 418);
+            this.button2.Location = new System.Drawing.Point(14, 438);
             this.button2.Name = "button2";
             this.button2.Size = new System.Drawing.Size(240, 34);
             this.button2.TabIndex = 18;
@@ -1072,7 +1098,7 @@ namespace _3DWriter
             // 
             // btnSimulate
             // 
-            this.btnSimulate.Location = new System.Drawing.Point(14, 458);
+            this.btnSimulate.Location = new System.Drawing.Point(14, 478);
             this.btnSimulate.Name = "btnSimulate";
             this.btnSimulate.Size = new System.Drawing.Size(116, 32);
             this.btnSimulate.TabIndex = 57;
@@ -1082,7 +1108,7 @@ namespace _3DWriter
             // 
             // btnCalibration
             // 
-            this.btnCalibration.Location = new System.Drawing.Point(138, 458);
+            this.btnCalibration.Location = new System.Drawing.Point(138, 478);
             this.btnCalibration.Name = "btnCalibration";
             this.btnCalibration.Size = new System.Drawing.Size(116, 32);
             this.btnCalibration.TabIndex = 58;
@@ -1333,6 +1359,8 @@ namespace _3DWriter
         private System.Windows.Forms.TrackBar trackBarVariation;
         private System.Windows.Forms.Label lblVariation;
         private System.Windows.Forms.CheckBox chkSingleFileM0;
+        private System.Windows.Forms.CheckBox chkDrawTables;
+        private System.Windows.Forms.CheckBox chkDrawEquations;
         private System.Windows.Forms.TextBox ruledPitch;
         private System.Windows.Forms.Label lblRuledPitchSlash;
         private System.Windows.Forms.TextBox marginBottom;

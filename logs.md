@@ -62,3 +62,24 @@
   - **Build:** `0 Warning(s)`, `0 Error(s)`
   - **Tests:** `21/21 Passed` (including new `Phase2And3Tests`: word-wrap & pagination, ruled line pitch, deterministic seeded handwriting variation, multi-page `M0` G-code simulation, preset JSON CRUD, character filter skip counts/categories, and `.txt`/`.docx`/missing-file import).
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Phases 4 & 5 — Live Preview, Tables, & Equations
+**Date:** 2026-12-19
+**Status:** Built & unit-tested (NOT tested on physical hardware)
+
+### Changes Implemented
+- **Phase 4 — Debounced Async Live Preview**:
+  - Added a `300 ms` `System.Windows.Forms.Timer` in `Form1.cs` triggered by text edits, font changes, scale/variation sliders, seed, margins, page size, line gap/ruled pitch, letter spacing, magnification, and table/equation toggles.
+  - Offloaded `TextLayoutEngine.LayoutText(...)` and bitmap rendering (`RenderPreviewBitmapOffscreen(...)`) to `Task.Run(...)` with a monotonic `_previewVersion` counter so stale renders are discarded and the UI remains responsive on long text.
+  - Guarded `RichTextBox` skipped-character highlighting with `_applyingHighlight` to avoid `TextChanged` feedback loops.
+- **Phase 5 — Optional Tables & Linear Equations**:
+  - Extended `Core/DocumentImporter.cs` with `DocumentTable` extraction for `.docx` tables (anchored to their line index) while keeping PDF tables as plain text.
+  - Added `Core/EquationParser.cs` supporting simple linear equations with superscripts/subscripts (`^`, `_`, `^(...)`, `_(...)`, and Unicode superscripts/subscripts), plus `[EQ]` marker substitution when disabled.
+  - Extended `Core/TextLayoutEngine.cs` to draw DOCX table grid lines and wrapped cell text when `DrawTables` is enabled, and raised/lowered scaled script runs when `DrawEquations` is enabled. Greek letters remain strictly filtered in plain text, tables, and equations.
+  - Added `Draw tables` and `Draw equations` checkboxes to `Form1` and persisted them in `app_settings.json` and `PagePreset` JSON files.
+
+### Verification Results
+- `dotnet test 3DWriter.sln --no-restore -v minimal`: **0 Warning(s), 0 Error(s), 25/25 Passed** (added `Phase4And5Tests`: equation parser superscripts/subscripts & Greek filtering, Unicode scripts & `[EQ]` marker, layout rendering raised superscript vs. disabled marker, and DOCX table grid/cell extraction with Greek filtering).
+- **Hardware Status:** Not verified on physical plotter hardware.
