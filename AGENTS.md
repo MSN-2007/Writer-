@@ -18,6 +18,9 @@ This repository is a `.NET 8.0` Windows Forms fork of [boy1dr/3DWriter](https://
 - `3DWriter.Tests/`: xUnit core, golden G-code, differential simulator, import fixture, config migration, and fuzz/benchmark tests.
 - `docs/`: Architecture, JSON schema contracts, GRBL dialect spec, workstream briefs, hardware dry-run checklist, UI smoke checklist.
 - `scripts/verify.ps1`: Local pre-PR verification script.
+- `scripts/check-coverage.ps1`: Enforces the >=80% Core line-coverage gate.
+- `scripts/release-pack.ps1`: Verifies a publish folder and packages it into a zip.
+- `docs/release.md`: Release/tag/checksum process and packaging constraints.
 
 ## 2. Exact Build, Test, & Format Commands
 ```powershell
@@ -26,6 +29,8 @@ dotnet build 3DWriter.sln --no-restore --configuration Debug
 dotnet test 3DWriter.sln --no-build --configuration Debug --verbosity minimal
 dotnet format 3DWriter.sln --no-restore --verify-no-changes
 pwsh scripts/verify.ps1
+# After collecting coverage:
+pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 ```
 
 ## 3. Core vs. UI Boundaries

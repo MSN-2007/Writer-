@@ -76,6 +76,10 @@ pwsh scripts/release-pack.ps1 -PublishPath artifacts/portable -OutputPath artifa
 The script fails if the executable, runtime config, or `.cmf` fonts are missing, so a
 bad publish cannot be zipped silently.
 
+Verified locally: the no-RID framework-dependent publish exits 0, produces
+`3DWriter.exe` plus 32 `.cmf` font files, and leaves `packages.lock.json`
+unchanged.
+
 ## Post-Release / Rollback
 
 - Record the actual hardware dry run separately in `docs/hardware-testing.md`. Do not
