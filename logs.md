@@ -100,3 +100,19 @@
 ### Verification Results
 - `dotnet test 3DWriter.sln --no-restore -v minimal`: **0 Warning(s), 0 Error(s), 25/25 Passed**.
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Repo Hygiene & Remote Fix
+**Date:** 2026-12-19
+**Status:** Complete (no code changes; local & git hygiene only)
+
+### Changes Implemented
+- Deleted stale local `3DWriter/publish/`, `3DWriter/bin/Debug/app.publish/`, and `.vs/` directories so the outdated `1.4.0.0` ClickOnce `setup.exe` cannot be distributed by mistake.
+- Renamed git remotes so plain `git push` always targets the fork:
+  - `origin` → `https://github.com/MSN-2007/Writer-.git`
+  - `upstream` → `https://github.com/boy1dr/3DWriter.git`
+- Set `main` to track `origin/main` and deleted the stale local `master` branch (`2dbe7c1`).
+
+### Remaining Risk
+- **No physical hardware testing yet:** `M3 S300`, `M3 S650`, `G4 P0.3`, `240 x 300 mm` limits, and axis directions remain unverified placeholders. Always run with **Dry run** enabled first.
