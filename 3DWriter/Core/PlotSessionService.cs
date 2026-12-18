@@ -101,5 +101,45 @@ namespace _3DWriter.Core
 
             return planned;
         }
+
+        /// <summary>
+        /// Returns true when a manual edit to the main text input invalidates previously imported table anchors.
+        /// </summary>
+        public static bool ShouldClearImportedTablesOnEdit(bool isTextInputEdited, int importedTableCount)
+        {
+            return isTextInputEdited && importedTableCount > 0;
+        }
+
+        /// <summary>
+        /// Checks whether saving a preset with <paramref name="presetName"/> would overwrite an existing preset.
+        /// </summary>
+        public static bool WouldOverwritePreset(string? presetName, string? presetsDir = null)
+        {
+            if (string.IsNullOrWhiteSpace(presetName))
+                return false;
+
+            return PagePresetStore.LoadPreset(presetName.Trim(), presetsDir) != null;
+        }
+
+        /// <summary>
+        /// Returns the file names of any planned export files that already exist on disk.
+        /// </summary>
+        public static IReadOnlyList<string> FindExportConflicts(
+            IEnumerable<(string FilePath, string Content)> plannedFiles)
+        {
+            if (plannedFiles == null)
+                throw new ArgumentNullException(nameof(plannedFiles));
+
+            var conflicts = new List<string>();
+            foreach (var item in plannedFiles)
+            {
+                if (!string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
+                {
+                    conflicts.Add(Path.GetFileName(item.FilePath));
+                }
+            }
+
+            return conflicts;
+        }
     }
 }

@@ -5,6 +5,21 @@ All notable changes to this GRBL Pen-Plotter fork of `3DWriter` are documented i
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- **Release & CI Automation**:
+  - Tagged `.github/workflows/release.yml` (`v*` tags) with `--locked-mode` restore, Release test execution, framework-dependent `win-x64` portable zip packaging, `SHA256SUMS.txt` generation, and GitHub Release publishing.
+  - Updated `.github/workflows/ci.yml` to enforce `>= 80%` line and branch coverage on `[3DWriter]_3DWriter.Core.*` from Cobertura XML.
+  - Added `.github/workflows/codeql.yml` (`csharp` static analysis) and `.github/dependabot.yml` (`nuget` and `github-actions` updates).
+- **Observability & Headless Testability**:
+  - Added `Core/DiagnosticLog.cs` for capped/rotating `diagnostic.log` output under `SafeConfigStorage.WritableRoot` and wired it into `Form1.SaveSettings`.
+  - Extracted table-clear-on-edit, preset-overwrite, and export-conflict checks into `PlotSessionService` with headless unit tests in `3DWriter.Tests/SessionAndDiagnosticTests.cs` (including a legacy 1.6-style config migration fixture).
+- **Governance & Workstream Documentation**:
+  - Split `docs/workstreams/README.md` into dedicated per-workstream briefs (`agent-a-gcode-ci.md`, `agent-b-layout-import.md`, `agent-c-config-simulator.md`, `integrator.md`) covering owned/forbidden files, non-goals, dependencies, test plans, and acceptance criteria.
+
+### Status
+- **Physical hardware testing is still pending**: all GRBL plotting, pen-lift dwell, and bounds checks have been verified via unit, golden, and simulator tests only; on-machine validation per `docs/hardware-testing.md` remains to be run on physical GRBL hardware.
+
 ## [2.0.0.0] - 2026-12-19
 ### Added
 - **Phase 1**: Migrated to `.NET 8.0` WinForms, added `MachineProfile` JSON persistence, GRBL-only G-code generator (`G21`, `G90`, `G92 X0 Y0`, configurable Pen Up/Down + `G4` dwell, `M2`), collinear stroke simplification, strict bounds checking, Calibration Page, and built-in G-Code Simulator.

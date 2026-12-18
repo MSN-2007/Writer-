@@ -53,8 +53,58 @@ jobs:
       - name: Test Release
         run: dotnet test 3DWriter.sln --no-build --configuration Release
 
-      - name: Check Core coverage gate (>= 80% line coverage)
-        run: pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
+      - name: Check Core coverage gate (>= 80% line & branch coverage)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $minLine = 0.80
+          $minBranch = 0.80
+          $file = Get-ChildItem -Path TestResults -Recurse -Filter coverage.cobertura.xml | Select-Object -First 1
+          if (-not $file) {
+            throw "Coverage file not found under TestResults."
+          }
+
+          $xml = [System.Xml.XmlDocument]::new()
+          $xml.Load($file.FullName)
+          $classes = $xml.SelectNodes("//*[local-name()='package'][@name='3DWriter']//*[local-name()='class'][starts-with(@name,'_3DWriter.Core.')]")
+
+          $linesCovered = 0
+          $linesValid = 0
+          $branchesCovered = 0
+          $branchesValid = 0
+
+          foreach ($c in $classes) {
+            foreach ($l in $c.SelectNodes("./*[local-name()='lines']/*[local-name()='line']")) {
+              $linesValid++
+              if ([int]$l.GetAttribute('hits') -gt 0) { $linesCovered++ }
+              if ($l.GetAttribute('branch') -eq 'True') {
+                $cc = $l.GetAttribute('condition-coverage')
+                if ($cc -match '\((\d+)/(\d+)\)') {
+                  $branchesCovered += [int]$Matches[1]
+                  $branchesValid += [int]$Matches[2]
+                }
+              }
+            }
+          }
+
+          if ($linesValid -eq 0) {
+            throw "No [3DWriter]_3DWriter.Core.* coverage lines found in $($file.FullName)."
+          }
+          if ($branchesValid -eq 0) {
+            throw "No [3DWriter]_3DWriter.Core.* coverage branches found in $($file.FullName)."
+          }
+
+          $lineRatio = $linesCovered / $linesValid
+          $branchRatio = $branchesCovered / $branchesValid
+          Write-Host ("Core line coverage:   {0:P2} ({1}/{2})" -f $lineRatio, $linesCovered, $linesValid)
+          Write-Host ("Core branch coverage: {0:P2} ({1}/{2})" -f $branchRatio, $branchesCovered, $branchesValid)
+
+          if ($lineRatio -lt $minLine) {
+            throw ("Core line coverage is {0:P2}, below required {1:P0}." -f $lineRatio, $minLine)
+          }
+          if ($branchRatio -lt $minBranch) {
+            throw ("Core branch coverage is {0:P2}, below required {1:P0}." -f $branchRatio, $minBranch)
+          }
 
       - name: Check formatting
         run: dotnet format 3DWriter.sln --no-restore --verify-no-changes

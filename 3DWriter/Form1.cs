@@ -364,6 +364,7 @@ namespace _3DWriter
             catch (Exception ex)
             {
                 Debug.WriteLine($"Failed to save settings on close: {ex.Message}");
+                DiagnosticLog.LogError("SaveSettings", "Failed to save settings on close.", ex);
             }
         }
 
@@ -662,14 +663,7 @@ namespace _3DWriter
             }
 
             string dir = Path.GetDirectoryName(save.FileName) ?? AppContext.BaseDirectory;
-            List<string> existingConflicts = new List<string>();
-            foreach (var item in planned)
-            {
-                if (File.Exists(item.FilePath))
-                {
-                    existingConflicts.Add(Path.GetFileName(item.FilePath));
-                }
-            }
+            IReadOnlyList<string> existingConflicts = PlotSessionService.FindExportConflicts(planned);
 
             if (existingConflicts.Count > 0)
             {
@@ -711,7 +705,7 @@ namespace _3DWriter
             if (_suppressUiSync || _applyingHighlight || _currentFont == null)
                 return;
 
-            if (ReferenceEquals(sender, tb_input) && _importedTables.Count > 0)
+            if (PlotSessionService.ShouldClearImportedTablesOnEdit(ReferenceEquals(sender, tb_input), _importedTables.Count))
             {
                 // Manual edits invalidate line-indexed DOCX table anchors
                 _importedTables = Array.Empty<DocumentTable>();
@@ -1036,7 +1030,7 @@ namespace _3DWriter
                 return;
 
             string trimmedName = newName.Trim();
-            if (PagePresetStore.LoadPreset(trimmedName) != null)
+            if (PlotSessionService.WouldOverwritePreset(trimmedName))
             {
                 DialogResult overwrite = MessageBox.Show(
                     $"Preset '{trimmedName}' already exists. Overwrite it?",

@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
@@ -14,8 +14,13 @@ concurrency:
 
 jobs:
   release:
+    name: Build, Test & Publish Release (Windows)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    env:
+      CI: "true"
+      DOTNET_NOLOGO: "1"
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
 
     steps:
       - name: Checkout
@@ -33,44 +38,38 @@ jobs:
         run: dotnet build 3DWriter.sln --no-restore --configuration Release
 
       - name: Test Release
-        run: dotnet test 3DWriter.sln --no-build --configuration Release
+        run: dotnet test 3DWriter.sln --no-build --configuration Release --verbosity minimal
 
-      - name: Publish framework-dependent portable build
+      - name: Publish framework-dependent Release build
         run: >
           dotnet publish 3DWriter/3DWriter.csproj
+          --no-restore
           --configuration Release
-          --self-contained false
+          --no-self-contained
           --output artifacts/portable
 
-      - name: Package and verify portable build
+      - name: Package portable zip
         shell: pwsh
-        run: |
-          $zip = "artifacts/3DWriter-${{ github.ref_name }}-win-x64.zip"
-          pwsh scripts/release-pack.ps1 -PublishPath artifacts/portable -OutputPath $zip
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
-          Write-Host "SHA256: $hash"
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: 3DWriter-${{ github.ref_name }}-win-x64
-          path: artifacts/3DWriter-${{ github.ref_name }}-win-x64.zip
-          if-no-files-found: error
-
-      - name: Create GitHub release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $zip = "artifacts/3DWriter-$tag-win-x64.zip"
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
-          $notes = @"
-          ## 3DWriter $tag
+          pwsh scripts/release-pack.ps1 -PublishPath artifacts/portable -OutputPath "artifacts/3DWriter-$tag-win-x64.zip"
 
-          SHA256: $hash
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zipName = "3DWriter-$tag-win-x64.zip"
+          $zipPath = Join-Path "artifacts" $zipName
+          if (-not (Test-Path $zipPath)) {
+            throw "Expected release archive not found: $zipPath"
+          }
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Set-Content -Path "artifacts/SHA256SUMS.txt" -Encoding ascii
 
-          Packaging does not prove hardware/print readiness. See CHANGELOG.md and docs/hardware-testing.md.
-          "@
-          $notes | Out-File -Encoding utf8 release-notes.md
-          gh release create $tag $zip --title $tag --notes-file release-notes.md --verify-tag
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/3DWriter-${{ github.ref_name }}-win-x64.zip
+            artifacts/SHA256SUMS.txt
