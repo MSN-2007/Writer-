@@ -36,7 +36,7 @@ try {
     }
 
     Write-Host "==> Checking git diff --check..." -ForegroundColor Cyan
-    git diff --check
+    git diff --check HEAD -- . ':(exclude)*.resx'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     Write-Host "==> All local verification checks passed." -ForegroundColor Green

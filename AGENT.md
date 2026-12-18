@@ -3,7 +3,7 @@
 ## Project Overview
 This repository is a clean `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) modified into a **GRBL Pen-Plotter Handwriting Generator** targeting an Arduino Uno + CNC shield + A4988 core-XY style pen plotter with an SG90 servo pen lift.
 
-All 5 planned phases are implemented and verified by automated core-level unit tests (39/39 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated WinForms UI tests.
+All 5 planned phases are implemented and verified by automated core-level unit tests (48/48 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated WinForms UI tests.
 
 ## Repository Structure
 - `3DWriter.sln`: Root solution referencing the app and test project.
@@ -29,12 +29,15 @@ All 5 planned phases are implemented and verified by automated core-level unit t
   - `MachineProfileForm.cs` — Modal editor for `machine_profile.json`.
   - `GCodeSimulatorForm.cs` — Interactive visual G-code simulator with scrubber and metrics panel.
   - `AboutBox1.cs` — Fork notice and safety disclaimer.
-- `3DWriter.Tests/`: xUnit test suite (`39` core-level tests):
+- `3DWriter.Tests/`: xUnit test suite (`48` core-level tests):
   - `GCodeGeneratorTests.cs` — Header/footer, pen commands & dwell, dry run, `mm/s -> mm/min`, `de-DE` dot decimal invariance, bounds errors (line/char), `InvertX`-only / `InvertY`-only / `SwapXY`-only / combined axis transforms & bounds, collinear merging, calibration page.
   - `GCodeSimulatorAndProfileTests.cs` — Full round-trip simulator bounds verification, exact length/lift/dwell timing math, `MachineProfile` JSON round-trip.
   - `Phase2And3Tests.cs` — Word-wrap & pagination, ruled line pitch, deterministic seeded variation, multi-page `M0` G-code, preset JSON CRUD, character filter counts/categories, `.txt`/`.docx`/missing-file import.
   - `Phase4And5Tests.cs` — Equation superscripts/subscripts & Greek filtering, Unicode scripts, `[EQ]` marker fallback, raised superscript geometry, DOCX table grid/cell rendering & Greek filtering.
   - `HardeningTests.cs` — Plain-text underscore preservation, valid math subscripts, multi-line DOCX cell anchor accuracy across multiple tables, tall-table layout error, simulator unsupported-feature warnings (`G4 S`, stop at `M2`/`M30`), `AllowNegativeTravel` guard, `.bak` backup recovery, `app_settings.json` privacy scrub on load, and negative line-gap / letter-spacing validation & clamping.
+  - `GoldenGCodeTests.cs` — End-to-end `PlotSessionService`/simulator differential test, export file planning, calibration/dry-run structure.
+  - `ImportFixtureTests.cs` — Real PDF text layer, no-text-layer PDF, malformed file and import size cap.
+  - `FuzzAndBenchmarkTests.cs` — Mixed Unicode/fuzz input bounds, schema migration from old configs, large multi-page performance budget.
 
 ## Build & Verification Commands
 ```powershell

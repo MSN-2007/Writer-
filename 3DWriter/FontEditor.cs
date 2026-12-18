@@ -76,15 +76,15 @@ namespace _3DWriter
             }
             file.Close();
             lv_charmap.Items.Clear();
-            for (int char_idx=0; char_idx< h_font_map.Length; char_idx++)
+            for (int char_idx = 0; char_idx < h_font_map.Length; char_idx++)
             {
-                lv_charmap.Items.Add(h_font_map.Substring(char_idx,1));
+                lv_charmap.Items.Add(h_font_map.Substring(char_idx, 1));
             }
         }
 
         private void lv_charmap_SelectedIndexChanged(object sender, EventArgs e)
         {
-            
+
             lv_points.Items.Clear();
 
             int idx = 0;
@@ -102,7 +102,7 @@ namespace _3DWriter
                     double y1 = thisChar[(ptr * 4) + 4];
                     double x2 = thisChar[(ptr * 4) + 5];
                     double y2 = thisChar[(ptr * 4) + 6];
-                    lv_points.Items.Add( x1 + "," + y1 + "," + x2 + "," + y2);
+                    lv_points.Items.Add(x1 + "," + y1 + "," + x2 + "," + y2);
                     segs++;
                 }
                 update_preview();
@@ -138,9 +138,10 @@ namespace _3DWriter
             previewGraphics.DrawLine(semiTransPen, Convert.ToSingle(tb_width.Text) * scale, 0 * scale, Convert.ToSingle(tb_width.Text) * scale, Convert.ToSingle(h_height) * scale);
 
 
-            for (int point = 0; point < segs; point++){
+            for (int point = 0; point < segs; point++)
+            {
                 String[] this_seg = (lv_points.Items[point].Text).Split(',');
-                previewGraphics.DrawLine( (selected_seg== point?Pens.Red:Pens.Blue), Convert.ToSingle(this_seg[0]) * scale, Convert.ToSingle(this_seg[1]) * scale, Convert.ToSingle(this_seg[2]) * scale, Convert.ToSingle(this_seg[3]) * scale);
+                previewGraphics.DrawLine((selected_seg == point ? Pens.Red : Pens.Blue), Convert.ToSingle(this_seg[0]) * scale, Convert.ToSingle(this_seg[1]) * scale, Convert.ToSingle(this_seg[2]) * scale, Convert.ToSingle(this_seg[3]) * scale);
                 if (selected_seg == point)
                 {
                     tb_x1.Text = this_seg[0];
@@ -149,10 +150,10 @@ namespace _3DWriter
                     tb_y2.Text = this_seg[3];
 
                     //draw starting point
-                    previewGraphics.DrawEllipse(Pens.Red, (Convert.ToSingle(this_seg[0]) * scale)-3, (Convert.ToSingle(this_seg[1]) * scale)-3, 6, 6);
+                    previewGraphics.DrawEllipse(Pens.Red, (Convert.ToSingle(this_seg[0]) * scale) - 3, (Convert.ToSingle(this_seg[1]) * scale) - 3, 6, 6);
                 }
             }
-            
+
             pb_editor.Image = preview;
         }
 
@@ -172,7 +173,7 @@ namespace _3DWriter
             new_seg[1] = Convert.ToSingle(tb_width.Text);   //realwidth;
             new_seg[2] = Convert.ToSingle(lv_points.Items.Count);   //size;
 
-            for(int ptr=0; ptr< lv_points.Items.Count; ptr++)
+            for (int ptr = 0; ptr < lv_points.Items.Count; ptr++)
             {
                 String[] this_seg = (lv_points.Items[selected_seg].Text).Split(',');
                 new_seg[ptr + 3] = Convert.ToSingle(this_seg[0]);
@@ -234,11 +235,11 @@ namespace _3DWriter
                     output += lv_charmap.Items[ptr].Text;
                 }
                 output += "\n";
-                
+
 
                 for (int ptr = 0; ptr < lv_charmap.Items.Count; ptr++)
                 {
-                    for(int aa=0; aa< font_chars[ptr].Length; aa++)
+                    for (int aa = 0; aa < font_chars[ptr].Length; aa++)
                     {
                         output += font_chars[ptr][aa] + ",";
                     }

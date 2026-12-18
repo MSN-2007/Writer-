@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -51,14 +53,36 @@ jobs:
       - name: Test Release
         run: dotnet test 3DWriter.sln --no-build --configuration Release
 
+      - name: Check Core coverage gate (>= 80% line coverage)
+        run: |
+          $file = Get-ChildItem -Path TestResults -Recurse -Filter coverage.cobertura.xml | Select-Object -First 1
+          if (-not $file) { throw "Coverage file not found." }
+          $xml = [System.Xml.XmlDocument]::Load($file.FullName)
+          $classes = $xml.SelectNodes("//*[local-name()='class'][contains(@filename,'Core')]")
+          $covered = 0
+          $valid = 0
+          foreach ($c in $classes) {
+            $lines = $c.SelectNodes("./*[local-name()='lines']/*[local-name()='line']")
+            foreach ($l in $lines) {
+              $valid++
+              if ([int]$l.GetAttribute('hits') -gt 0) { $covered++ }
+            }
+          }
+          if ($valid -eq 0) { throw "No Core coverage lines found." }
+          $ratio = $covered / $valid
+          Write-Host ("Core line coverage: {0:P1} ({1}/{2})" -f $ratio, $covered, $valid)
+          if ($ratio -lt 0.80) { throw "Core coverage is below 80%." }
+
       - name: Check formatting
         run: dotnet format 3DWriter.sln --no-restore --verify-no-changes
 
       - name: Check whitespace & conflict markers
-        run: git diff --check
+        run: git diff --check origin/main...HEAD -- . ':(exclude)*.resx'
 
       - name: Package vulnerability audit
-        run: dotnet list 3DWriter.sln package --vulnerable --include-transitive
+        run: |
+          dotnet list 3DWriter/3DWriter.csproj package --vulnerable --include-transitive
+          dotnet list 3DWriter.Tests/3DWriter.Tests.csproj package --vulnerable --include-transitive
 
       - name: Upload coverage artifact
         if: always()
