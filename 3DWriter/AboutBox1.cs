@@ -19,7 +19,7 @@ namespace _3DWriter
             this.labelVersion.Text = String.Format("Version {0}", AssemblyVersion);
             this.labelCopyright.Text = "Copyright: Apache License 2.0";  
             //this.labelCompanyName.Text = AssemblyCompany;
-            this.textBoxDescription.Text = "Absolutely no warranty.\r\nUse at your own risk.\r\n\r\nTested on a Prusa i3 clone.\r\n\r\nI urge you to preview the GCode files in a simulator like pronterface before printing.\r\n\r\nLasers are dangerous, use eye protection and common sense.";
+            this.textBoxDescription.Text = "Fork of boy1dr/3DWriter adapted for GRBL pen-plotter handwriting machines.\r\n\r\nAbsolutely no warranty. Use at your own risk.\r\n\r\nMachine defaults are unverified placeholders. Always preview in the built-in G-code Simulator and run a Dry run before writing on paper.";
         }
 
         #region Assembly Attribute Accessors
@@ -37,7 +37,7 @@ namespace _3DWriter
                         return titleAttribute.Title;
                     }
                 }
-                return System.IO.Path.GetFileNameWithoutExtension(Assembly.GetExecutingAssembly().CodeBase);
+                return System.IO.Path.GetFileNameWithoutExtension(System.AppContext.BaseDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar));
             }
         }
 
@@ -45,7 +45,8 @@ namespace _3DWriter
         {
             get
             {
-                return Assembly.GetExecutingAssembly().GetName().Version.ToString();
+                var version = Assembly.GetExecutingAssembly().GetName().Version;
+                return version != null ? version.ToString() : "2.0.0.0";
             }
         }
 

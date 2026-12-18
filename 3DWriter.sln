@@ -5,6 +5,8 @@ VisualStudioVersion = 14.0.25420.1
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter", "3DWriter\3DWriter.csproj", "{50B34E5D-F824-4CBA-B41F-DC9C9DB988F4}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Tests", "3DWriter.Tests\3DWriter.Tests.csproj", "{D702D59D-2465-40DA-AF6B-88F91486B807}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +17,10 @@ Global
 		{50B34E5D-F824-4CBA-B41F-DC9C9DB988F4}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{50B34E5D-F824-4CBA-B41F-DC9C9DB988F4}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{50B34E5D-F824-4CBA-B41F-DC9C9DB988F4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D702D59D-2465-40DA-AF6B-88F91486B807}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D702D59D-2465-40DA-AF6B-88F91486B807}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D702D59D-2465-40DA-AF6B-88F91486B807}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D702D59D-2465-40DA-AF6B-88F91486B807}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

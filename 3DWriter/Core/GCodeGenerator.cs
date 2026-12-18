@@ -1,0 +1,413 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace _3DWriter.Core
+{
+    public sealed class GCodeGenerationOptions
+    {
+        public MachineProfile Profile { get; init; } = new MachineProfile();
+        public double PageWidthMm { get; init; } = 210.0;
+        public double PageHeightMm { get; init; } = 297.0;
+        public double OffsetXMm { get; init; } = 20.0;
+        public double OffsetYMm { get; init; } = 20.0;
+        public double FontScale { get; init; } = 0.2;
+        public double LineSpacingUnits { get; init; } = 0.0;
+        public double LetterSpacingUnits { get; init; } = 0.0;
+        public double TravelSpeedMmPerSec { get; init; } = 120.0;
+        public double DrawSpeedMmPerSec { get; init; } = 50.0;
+        public bool DryRun { get; init; } = false;
+        public string FontName { get; init; } = "cursive";
+        public string AppVersion { get; init; } = "2.0.0";
+    }
+
+    public static class GCodeGenerator
+    {
+        private const double BoundsEpsilon = 1e-6;
+
+        public static GCodeGenerationResult GenerateText(
+            string text,
+            HersheyFont font,
+            GCodeGenerationOptions options)
+        {
+            if (font == null) throw new ArgumentNullException(nameof(font));
+            if (options == null) throw new ArgumentNullException(nameof(options));
+
+            (List<PlotPolyline> polylines, int origPoints, int simpPoints) = BuildTextPolylines(text ?? string.Empty, font, options);
+            return GenerateFromPolylines(polylines, options, origPoints, simpPoints, text ?? string.Empty);
+        }
+
+        public static GCodeGenerationResult GenerateCalibrationPage(
+            HersheyFont font,
+            GCodeGenerationOptions options)
+        {
+            if (font == null) throw new ArgumentNullException(nameof(font));
+            if (options == null) throw new ArgumentNullException(nameof(options));
+
+            (List<PlotPolyline> polylines, int origPoints, int simpPoints) = BuildCalibrationPolylines(font, options);
+            return GenerateFromPolylines(polylines, options, origPoints, simpPoints, "Calibration page");
+        }
+
+        public static (List<PlotPolyline> Polylines, int OriginalPointCount, int SimplifiedPointCount) BuildTextPolylines(
+            string text,
+            HersheyFont font,
+            GCodeGenerationOptions options,
+            double startXOverride = double.NaN,
+            double startYOverride = double.NaN)
+        {
+            List<PlotPolyline> result = new List<PlotPolyline>();
+            int origPoints = 0;
+            int simpPoints = 0;
+
+            double scale = options.FontScale;
+            double charHeight = font.Height * scale;
+            double lineSpacing = options.LineSpacingUnits * scale;
+            double letterSpacing = options.LetterSpacingUnits * scale;
+            double startX = double.IsNaN(startXOverride) ? options.OffsetXMm : startXOverride;
+            double startY = double.IsNaN(startYOverride) ? options.OffsetYMm : startYOverride;
+            double tolerance = options.Profile.CollinearToleranceMm;
+
+            double accumX = 0;
+            double accumY = 0;
+
+            string normalizedText = text.Replace("\r\n", "\n");
+            string[] lines = normalizedText.Split('\n');
+
+            for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+            {
+                string line = lines[lineIdx];
+                int lineNumber = lineIdx + 1;
+
+                for (int colIdx = 0; colIdx < line.Length; colIdx++)
+                {
+                    char ch = line[colIdx];
+                    int colNumber = colIdx + 1;
+
+                    if (!font.TryGetGlyph(ch, out HersheyGlyph glyph))
+                    {
+                        continue;
+                    }
+
+                    if (ch != ' ' && glyph.Segments.Count > 0)
+                    {
+                        List<List<PlotPoint>> rawPolylines = glyph.ToPolylines(scale);
+                        foreach (List<PlotPoint> raw in rawPolylines)
+                        {
+                            List<PlotPoint> translated = new List<PlotPoint>(raw.Count);
+                            foreach (PlotPoint pt in raw)
+                            {
+                                translated.Add(new PlotPoint(
+                                    startX + accumX + pt.X,
+                                    startY + accumY + pt.Y));
+                            }
+
+                            origPoints += translated.Count;
+                            List<PlotPoint> simplified = StrokeSimplifier.SimplifyPolyline(translated, tolerance);
+                            simpPoints += simplified.Count;
+
+                            if (simplified.Count >= 2)
+                            {
+                                result.Add(new PlotPolyline(
+                                    simplified,
+                                    lineNumber,
+                                    colNumber,
+                                    ch,
+                                    $"Line {lineNumber}, Char {colNumber} ('{ch}')"));
+                            }
+                        }
+                    }
+
+                    accumX += (glyph.RealWidth * scale) + letterSpacing;
+                }
+
+                accumX = 0;
+                accumY += charHeight + lineSpacing;
+            }
+
+            return (result, origPoints, simpPoints);
+        }
+
+        public static (List<PlotPolyline> Polylines, int OriginalPointCount, int SimplifiedPointCount) BuildCalibrationPolylines(
+            HersheyFont font,
+            GCodeGenerationOptions options)
+        {
+            List<PlotPolyline> polylines = new List<PlotPolyline>();
+            int origPoints = 0;
+            int simpPoints = 0;
+
+            double pageW = options.PageWidthMm;
+            double pageH = options.PageHeightMm;
+            double left = options.OffsetXMm;
+            double top = options.OffsetYMm;
+            double right = pageW - options.OffsetXMm;
+            double bottom = pageH - options.OffsetYMm;
+
+            // 1. Cross/corner mark at origin (0,0) staying inside [0..pageW, 0..pageH]
+            double crossLen = Math.Min(10.0, Math.Min(pageW, pageH) / 4.0);
+            var originCrossX = new PlotPolyline(
+                new[] { new PlotPoint(0, 0), new PlotPoint(crossLen, 0) },
+                0, 0, '\0', "Origin cross (X arm)");
+            var originCrossY = new PlotPolyline(
+                new[] { new PlotPoint(0, 0), new PlotPoint(0, crossLen) },
+                0, 0, '\0', "Origin cross (Y arm)");
+            polylines.Add(originCrossX);
+            polylines.Add(originCrossY);
+            origPoints += 4;
+            simpPoints += 4;
+
+            // 2. Rectangle at the margins
+            var marginRect = new PlotPolyline(
+                new[]
+                {
+                    new PlotPoint(left, top),
+                    new PlotPoint(right, top),
+                    new PlotPoint(right, bottom),
+                    new PlotPoint(left, bottom),
+                    new PlotPoint(left, top)
+                },
+                0, 0, '\0', "Margin rectangle");
+            polylines.Add(marginRect);
+            origPoints += 5;
+            simpPoints += 5;
+
+            // 3. One test line of text inside the margin box
+            string calText = $"Calibration {FormatNum(pageW)}x{FormatNum(pageH)}mm ABCabc123";
+            double textX = left + 5.0;
+            double textY = top + 5.0;
+            (List<PlotPolyline> textPolys, int tOrig, int tSimp) = BuildTextPolylines(calText, font, options, textX, textY);
+            polylines.AddRange(textPolys);
+            origPoints += tOrig;
+            simpPoints += tSimp;
+
+            return (polylines, origPoints, simpPoints);
+        }
+
+        public static GCodeGenerationResult GenerateFromPolylines(
+            IReadOnlyList<PlotPolyline> polylines,
+            GCodeGenerationOptions options,
+            int originalPointCount = 0,
+            int simplifiedPointCount = 0,
+            string? inputSummary = null)
+        {
+            MachineProfile profile = options.Profile;
+
+            // Validate page dimensions
+            if (options.PageWidthMm <= 0 || options.PageHeightMm <= 0)
+            {
+                return new GCodeGenerationResult
+                {
+                    Success = false,
+                    Polylines = polylines,
+                    BoundsError = new BoundsCheckError(
+                        0, 0, '\0', "Page settings",
+                        options.PageWidthMm, options.PageHeightMm,
+                        "Page width and height must be positive.")
+                };
+            }
+
+            if (!profile.SwapXY &&
+                (options.PageWidthMm > profile.MaxMachineWidthMm + BoundsEpsilon ||
+                 options.PageHeightMm > profile.MaxMachineDepthMm + BoundsEpsilon))
+            {
+                return new GCodeGenerationResult
+                {
+                    Success = false,
+                    Polylines = polylines,
+                    BoundsError = new BoundsCheckError(
+                        0, 0, '\0', "Page size",
+                        options.PageWidthMm, options.PageHeightMm,
+                        $"Page size ({FormatNum(options.PageWidthMm)} x {FormatNum(options.PageHeightMm)} mm) exceeds machine area ({FormatNum(profile.MaxMachineWidthMm)} x {FormatNum(profile.MaxMachineDepthMm)} mm).")
+                };
+            }
+
+            // Bounds check every point in every polyline before emitting any G-code
+            BoundsCheckError? error = CheckBounds(polylines, options);
+            if (error != null)
+            {
+                return new GCodeGenerationResult
+                {
+                    Success = false,
+                    Polylines = polylines,
+                    BoundsError = error,
+                    OriginalPointCount = originalPointCount,
+                    SimplifiedPointCount = simplifiedPointCount
+                };
+            }
+
+            double travelFeed = Math.Max(1.0, Math.Round(options.TravelSpeedMmPerSec * 60.0));
+            double drawFeed = Math.Max(1.0, Math.Round(options.DrawSpeedMmPerSec * 60.0));
+            string penUp = profile.PenUpCommand.Trim();
+            string penDown = profile.PenDownCommand.Trim();
+            string dwell = profile.PenMoveWaitSeconds > 0
+                ? $"G4 P{FormatNum(profile.PenMoveWaitSeconds)}"
+                : string.Empty;
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine($"; Generated with 3DWriter {options.AppVersion} (GRBL Pen Plotter Fork)");
+            sb.AppendLine("; WARNING: Machine defaults are unverified. Run a Dry Run before plotting on paper.");
+            sb.AppendLine($"; Profile: {profile.ProfileName}");
+            sb.AppendLine($"; Font: {options.FontName} | Scale: {FormatNum(options.FontScale)}");
+            sb.AppendLine($"; Page: {FormatNum(options.PageWidthMm)} x {FormatNum(options.PageHeightMm)} mm | Machine Max: {FormatNum(profile.MaxMachineWidthMm)} x {FormatNum(profile.MaxMachineDepthMm)} mm");
+            sb.AppendLine($"; Offset: {FormatNum(options.OffsetXMm)}, {FormatNum(options.OffsetYMm)} mm");
+            sb.AppendLine($"; Pen Up: {penUp} | Pen Down: {(options.DryRun ? "(suppressed in Dry Run)" : penDown)} | Wait: {FormatNum(profile.PenMoveWaitSeconds)} s");
+            sb.AppendLine($"; Axis: InvertX={profile.InvertX}, InvertY={profile.InvertY}, SwapXY={profile.SwapXY}");
+            sb.AppendLine($"; Travel: {FormatNum(options.TravelSpeedMmPerSec)} mm/s (F{FormatFeed(travelFeed)}) | Draw: {FormatNum(options.DrawSpeedMmPerSec)} mm/s (F{FormatFeed(drawFeed)})");
+            sb.AppendLine($"; Dry run: {(options.DryRun ? "ON" : "OFF")}");
+            if (!string.IsNullOrEmpty(inputSummary))
+            {
+                string safeSummary = inputSummary.Replace("\r\n", "\n").Replace("\n", " | ");
+                if (safeSummary.Length > 120) safeSummary = safeSummary.Substring(0, 120) + "...";
+                sb.AppendLine($"; Text: {safeSummary}");
+            }
+
+            // GRBL Header
+            sb.AppendLine("G21");
+            sb.AppendLine("G90");
+            sb.AppendLine("G92 X0 Y0");
+            AppendPenCommand(sb, penUp, dwell);
+
+            bool isPenDown = false;
+            PlotPoint? lastMachinePoint = null;
+
+            foreach (PlotPolyline poly in polylines)
+            {
+                if (poly.Points.Count < 2)
+                    continue;
+
+                PlotPoint startMachine = MapToMachine(poly.Points[0], profile);
+
+                bool alreadyAtStart = lastMachinePoint.HasValue &&
+                                      lastMachinePoint.Value.DistanceTo(startMachine) <= 1e-4;
+
+                if (!alreadyAtStart)
+                {
+                    if (isPenDown)
+                    {
+                        AppendPenCommand(sb, penUp, dwell);
+                        isPenDown = false;
+                    }
+
+                    sb.AppendLine($"G0 X{FormatNum(startMachine.X)} Y{FormatNum(startMachine.Y)} F{FormatFeed(travelFeed)}");
+                }
+
+                if (!options.DryRun && !isPenDown)
+                {
+                    AppendPenCommand(sb, penDown, dwell);
+                    isPenDown = true;
+                }
+
+                for (int i = 1; i < poly.Points.Count; i++)
+                {
+                    PlotPoint ptMachine = MapToMachine(poly.Points[i], profile);
+                    sb.AppendLine($"G1 X{FormatNum(ptMachine.X)} Y{FormatNum(ptMachine.Y)} F{FormatFeed(drawFeed)}");
+                    lastMachinePoint = ptMachine;
+                }
+            }
+
+            // GRBL Footer
+            if (isPenDown || polylines.Count == 0)
+            {
+                AppendPenCommand(sb, penUp, dwell);
+            }
+            else
+            {
+                // Ensure pen is explicitly up before returning home
+                AppendPenCommand(sb, penUp, dwell);
+            }
+
+            sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
+            sb.AppendLine("M2");
+
+            return new GCodeGenerationResult
+            {
+                Success = true,
+                GCode = sb.ToString(),
+                Polylines = polylines,
+                OriginalPointCount = originalPointCount,
+                SimplifiedPointCount = simplifiedPointCount
+            };
+        }
+
+        public static BoundsCheckError? CheckBounds(
+            IEnumerable<PlotPolyline> polylines,
+            GCodeGenerationOptions options)
+        {
+            MachineProfile profile = options.Profile;
+            double pageW = options.PageWidthMm;
+            double pageH = options.PageHeightMm;
+
+            foreach (PlotPolyline poly in polylines)
+            {
+                foreach (PlotPoint pt in poly.Points)
+                {
+                    if (pt.X < -BoundsEpsilon || pt.X > pageW + BoundsEpsilon ||
+                        pt.Y < -BoundsEpsilon || pt.Y > pageH + BoundsEpsilon)
+                    {
+                        return new BoundsCheckError(
+                            poly.SourceLineNumber,
+                            poly.SourceColumnNumber,
+                            poly.SourceChar,
+                            poly.SourceLabel,
+                            pt.X,
+                            pt.Y,
+                            $"Coordinate ({FormatNum(pt.X)}, {FormatNum(pt.Y)}) mm is outside page area (0..{FormatNum(pageW)} x 0..{FormatNum(pageH)} mm).");
+                    }
+
+                    double machineX = profile.SwapXY ? pt.Y : pt.X;
+                    double machineY = profile.SwapXY ? pt.X : pt.Y;
+
+                    if (machineX < -BoundsEpsilon || machineX > profile.MaxMachineWidthMm + BoundsEpsilon ||
+                        machineY < -BoundsEpsilon || machineY > profile.MaxMachineDepthMm + BoundsEpsilon)
+                    {
+                        return new BoundsCheckError(
+                            poly.SourceLineNumber,
+                            poly.SourceColumnNumber,
+                            poly.SourceChar,
+                            poly.SourceLabel,
+                            pt.X,
+                            pt.Y,
+                            $"Machine coordinate ({FormatNum(machineX)}, {FormatNum(machineY)}) mm exceeds machine area (0..{FormatNum(profile.MaxMachineWidthMm)} x 0..{FormatNum(profile.MaxMachineDepthMm)} mm).");
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public static PlotPoint MapToMachine(PlotPoint pagePoint, MachineProfile profile)
+        {
+            double x = ClampZero(pagePoint.X);
+            double y = ClampZero(pagePoint.Y);
+
+            double tx = profile.InvertX ? -x : x;
+            double ty = profile.InvertY ? -y : y;
+
+            return profile.SwapXY
+                ? new PlotPoint(ty, tx)
+                : new PlotPoint(tx, ty);
+        }
+
+        private static double ClampZero(double val) => Math.Abs(val) < 1e-9 ? 0.0 : val;
+
+        private static void AppendPenCommand(StringBuilder sb, string command, string dwell)
+        {
+            sb.AppendLine(command);
+            if (!string.IsNullOrEmpty(dwell))
+            {
+                sb.AppendLine(dwell);
+            }
+        }
+
+        public static string FormatNum(double value)
+        {
+            if (Math.Abs(value) < 0.0005) value = 0.0;
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        public static string FormatFeed(double feedMmPerMin)
+        {
+            return Math.Round(feedMmPerMin).ToString("0", CultureInfo.InvariantCulture);
+        }
+    }
+}

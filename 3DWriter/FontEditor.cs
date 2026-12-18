@@ -18,7 +18,7 @@ namespace _3DWriter
     {
         double h_height;                                        //font character height
         double h_char_count;                                    //font character count
-        string h_font_map;                                      //font map - Character index array
+        string h_font_map = string.Empty;                                      //font map - Character index array
         double[][] font_chars = new double[250][];              //the main font array
         int segs = 0;
         int selected_seg = 0;
@@ -51,7 +51,7 @@ namespace _3DWriter
         public void load_font(string fname)
         {
             int counter = 0;
-            string line;
+            string? line;
 
             int charcount = 0;
             System.IO.StreamReader file =

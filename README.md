@@ -1,121 +1,54 @@
-# 3DWriter
-Use your 3D Printer with a pen to write letters, birthday cards etc  
+# 3DWriter — GRBL Pen-Plotter Fork
 
-Try the new (still free) version https://3dwriter.io
+A fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) adapted to generate **GRBL-compatible `.gcode`** for a DIY core-XY pen-plotter handwriting machine (Arduino Uno + CNC Shield + A4988 + SG90 servo pen lift, controlled via Universal G-code Sender).
 
-I couldn't find any small programs that i could use to write letters using my 3D Printer as a plotter so i wrote one.
-After mucking about with different fonts i found a fontset called the Hershey fonts. These are the only fonts used in this application since they are primarily stroke based fonts rather than outline fonts that every other program i tried had.
+> **Important Notice:** No physical hardware testing has been performed with this build. All machine defaults (`M3 S300` pen up, `M3 S650` pen down, `G4 P0.3` dwell, and axis directions) are **unverified placeholders**. Always inspect output in the built-in **G-Code Simulator** and test with **Dry run** enabled before putting a pen on paper.
 
-Video demo over on youtube [https://youtu.be/yK_YGwMRR40](https://youtu.be/yK_YGwMRR40)
+---
 
-Windows executable is in 3DWriter/bin/Release/3DWriter.exe  
-Note: Windows10 users may get a security warning, this is normal because i do not sign my applications, click "more info" then "run anyay".  
-Feel free to check and compile your own :)
+## Features (Phase 1)
+- **.NET 8 WinForms** migration while preserving the original 3-column layout.
+- **Machine Profile (`machine_profile.json`)**: Human-readable JSON settings next to the executable for:
+  - Max machine area (`240 x 300 mm` default) and default paper size (`A4: 210 x 297 mm`)
+  - Custom Pen Up / Pen Down command strings and dwell wait (`G4 P<seconds>`, default `0.3`)
+  - Axis mapping checkboxes (`Invert X`, `Invert Y`, `Swap X/Y`)
+  - Default travel/draw speeds and collinear merge tolerance
+- **GRBL-Only G-Code Output**:
+  - Top-left paper origin (`G92 X0 Y0`) writing top-left to bottom-right
+  - Header: `G21`, `G90`, `G92 X0 Y0`, initial pen up + dwell
+  - Footer: pen up + dwell, `G0 X0 Y0`, `M2`
+  - Removed 3D-printer `G28` homing, Z-axis moves, heaters, fans, and laser M-codes
+  - Feed rates entered in `mm/sec` and emitted as `mm/min` (`F`)
+  - `CultureInfo.InvariantCulture` formatting (`.`, never `,`)
+  - Collinear point merging (Ramer-Douglas-Peucker) to reduce tiny moves
+  - Strict bounds checking against both page and machine dimensions (reports offending line & character and refuses to emit unsafe G-code)
+  - Dry run mode (pen is never lowered)
+- **Built-in G-Code Simulator**: Parses generated `.gcode` text directly (not internal stroke arrays) to visualize pen-down ink paths vs. pen-up travel moves, step through moves, and compute total length, pen-down length, pen-lift count, and estimated runtime.
+- **Calibration Page**: Generates an origin corner cross at `(0, 0)`, a margin rectangle, and a test line of text.
 
-## How to use it
-There are 3 main columns. 
-- Text entry
-- Preview
-- GCode settings
+---
 
-Once you have selected the font from the toolstrip at the top, you can click right next to it on the "Preview" button to see a rendered character set of the font. There is a check button beside that "Simple fonts" which will alternate between the full set of fonts and a simple list.
-Fonts in other languages will most likely not map to the english character set. Appologies, i only know english.  
+## Build & Run
+Requires **.NET 8.0 SDK** on Windows:
 
-Type some text in to the Text input. Choose your scale (0.2 is pretty close to handwriting) then click the Preview button to see your text rendered in the preview window.  
-There are options for scaling up the preview render to make it easier to see what it might look like.  
+```powershell
+dotnet build 3DWriter.sln
+dotnet test 3DWriter.sln
+dotnet run --project 3DWriter\3DWriter.csproj
+```
 
-If your GCode settings are complete, just click "Generate GCode" and save the file for your printer.
+---
 
-![alt text](https://github.com/boy1dr/3DWriter/blob/master/interface.PNG "Interface")
+## Roadmap
+- **Phase 1 (Complete):** .NET 8 build, Machine Profile JSON, GRBL G-code generator, collinear merging, bounds check, calibration page, G-code simulator, unit tests.
+- **Phase 2:** Page sizes/margins/ruled line spacing, JSON page presets, automatic word-wrap & pagination, multi-page preview & export (`page1.gcode...` or single file with `M0`), seeded handwriting variation.
+- **Phase 3:** `.txt`, `.docx`, and `.pdf` import + always-on character filter with skip report and highlighting.
+- **Phase 4:** Debounced live preview without UI freeze.
+- **Phase 5:** Optional DOCX table drawing and linear equation support.
 
-## GCode settings
-*Pay close attention here*
+---
 
-Bed X/Bed Y - Set the size of your printers bed here.  
-Offset X/Offset Y - My pen is strapped to the side of my extruder so there is an offset.  
-Pen up/Pen down - This is the height of the extruder/pen head from your build plate. Test this manually on your printer to get these.  
-Travel / Draw speed - The speed at which the printer will move at. Slower is better.  
-
-Line Spacing - The gap between the lines measured in 'units'.  
-Letter Spacing - The gap between the letters measured in 'units'. Letters already have individual spacing but sometimes more is required.  
-
-Home X/Y/Z - Before and after the printer does the writing you probably want to home all your axis. Untick those you don't.  
-Dry run - Doesn't put the pen down, ever. This is so you can put your paper/card in place and see if it will go where you want it.  
-
-Preview magnification makes no difference to the GCode.  
-The GCode output is higher resolution than the preview window.  
-
-## What is a 'unit' ?
-The fonts are described in multiple x/y points as integers. Each font has a height around 37.
-This isn't mm or pixels, it's just what was used to describe the strokes so i call them units.
-This height is multiplied by the scale to render the fonts. Line and letter spacing is also multiplied by scale so the end result is proportional.
-
-## Setting up your printer as a plotter
-At first i just used a rubber band to hold the pen on but it wiggled around too much so i printed a custom holder that attached firmly to my extruder. Then i printed mating piece and glued it to my pen (4 colour Bic pen).  
-I made it so when the pen tip is retracted it is higher than my nozzle so i can keep the pen there all the time.  
-Using a program like Pronterface you can manually move your extruder around to find the correct height for pen up & down, also the X and Y offset so you don't write off the edge of the page.
-
-# Laser
-I equipped my 3D Printer with a cheap 1W UV laser from ebay which work quite well on a variety of materials.
-I was using Marlin firmware but found there is no support for controlling a laser other than to connect the laser to the cooling fan and use M106/M107 to turn the laser on and off.
-
-Repetier firmware has full laser support so after a bit of mucking about i managed to get it loaded on my GT2560 controller.
-
-Since my printer has only 1 extruder, i decided to use the mosfet output normally used for a second extruder as a 12v power source for my laser.
-Repetier has a great online configuration tool for setting things like which output to use for laser control.It made this process quite simple.
-
-I used a LM7805 to regulate the 12v supply to 5v that the laser uses. 
-I also connected a simple switch on the laser so i can be sure it's only going to work when i want it too :)
-
-
-REPETIER USERS...
-Please remove the laser on/off commands in 3DWriter. The commands required to activate the laser are put in to the GCode file automatically.
-
-MARLIN USERS...
-You don't have support for the laser GCode's so you need to specify your commands for laser ON and OFF in the program.
-If you haven't already connected a laser, you can add a switch to the wires going to your part cooling fan so you can switch between cooling or laser.
-If you do this, your commands will be...
-Laser ON: M106
-Laser Off: M107
-
-ALL USERS...
-Your cheap sub $25 1W laser from ebay will likely require 5v. Use an appropriate power supply for it, such as an LM7805 which are cheap and very very simple to wire in.
-
-FOCUS...
-All lasers need to be focused, i found that mine is 68mm from the build plate but that's because of where i mounted my laser. This will be different for ALL users.
-I suggest using thick cardboard on your buildplate so you don't damage it. Make some simple/quick text, load it up in repetier host or pronterface etc, print it, raise your z-height, repeat until you get good results.
-
-
-
-
-# USE AT YOUR OWN RISK
-The only 3D Printer i own is a RepRap i3 clone and i can confirm it has been tested and works well on that style of printer.
-I know from other software made for the ultimaker that sometimes the Z move is the wrong direction, i would advise that you simulate the gcode files prior to printing just to be sure you know what is going to happen. 
-And as always when trying new software with your 3D Printer, keep one hand on the off switch :)
-
-## Final notes
-I don't claim to be the worlds best programmer, nor am i a self professed 3D Printer expert but i have many years of experience with both and i'm pretty confident that this software works.
-
-I have included the C# 2015 project that you can compile yourself along with a binary build for MS Windows (see 3DWriter/bin/Release).
-
-I would love to hear your feedback :)
-
-### 13/04/2018 - Blocky text
-Some users have described a blocky / 8-bit look on some printers, comma's found in gcode file instead of periods (for decimal numbers). language localization issue, fixed.
-
-### 13/04/2018 - Update checking
-Added a more reliable method of update checking.
-
-### 12/01/2017 v1.1 released
-Added real line height to status bar.
-
-### 21/01/2017 v1.2 released
-Updated path seperators with Path.DirectorySeparatorChar.  
-Work has begun on the font editor which is included in this version but disabled in the menu since it's no where near complete.
-
-### 24/01/2017 V1.3 released
-Fixed GCode offset issue with Y axis.  
-Fixed incorrect index of character array causing erroneous moves.  
-Added version checking.  
-Changed ui font scale to font size in mm.  
-(sorry for the multiple commits, has been a long day)  
+## Credits & License
+- Upstream project: [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) (Chris Mitchell, Apache 2.0 License)
+- Hershey fonts: Dr. A. V. Hershey / James Hurt / Jari Komppa (see headers in `3DWriter/fonts/*.h`)
+- Fork repository additions: see [LICENSE](LICENSE)
