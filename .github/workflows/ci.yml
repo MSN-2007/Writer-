@@ -54,24 +54,7 @@ jobs:
         run: dotnet test 3DWriter.sln --no-build --configuration Release
 
       - name: Check Core coverage gate (>= 80% line coverage)
-        run: |
-          $file = Get-ChildItem -Path TestResults -Recurse -Filter coverage.cobertura.xml | Select-Object -First 1
-          if (-not $file) { throw "Coverage file not found." }
-          $xml = [System.Xml.XmlDocument]::Load($file.FullName)
-          $classes = $xml.SelectNodes("//*[local-name()='class'][contains(@filename,'Core')]")
-          $covered = 0
-          $valid = 0
-          foreach ($c in $classes) {
-            $lines = $c.SelectNodes("./*[local-name()='lines']/*[local-name()='line']")
-            foreach ($l in $lines) {
-              $valid++
-              if ([int]$l.GetAttribute('hits') -gt 0) { $covered++ }
-            }
-          }
-          if ($valid -eq 0) { throw "No Core coverage lines found." }
-          $ratio = $covered / $valid
-          Write-Host ("Core line coverage: {0:P1} ({1}/{2})" -f $ratio, $covered, $valid)
-          if ($ratio -lt 0.80) { throw "Core coverage is below 80%." }
+        run: pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 
       - name: Check formatting
         run: dotnet format 3DWriter.sln --no-restore --verify-no-changes

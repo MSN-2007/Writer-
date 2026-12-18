@@ -44,6 +44,8 @@ All 5 planned phases are implemented and verified by automated core-level unit t
 dotnet restore 3DWriter.sln
 dotnet build 3DWriter.sln --no-restore
 dotnet test 3DWriter.sln --no-restore -v minimal
+# After collecting coverage (e.g. --collect:XPlat Code Coverage):
+pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 dotnet run --project 3DWriter\3DWriter.csproj
 ```
 

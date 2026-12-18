@@ -19,6 +19,10 @@ Thank you for contributing! Please follow these guidelines to keep the codebase 
    ```powershell
    pwsh scripts/verify.ps1 -Release
    ```
+   If you collected coverage, also run the Core gate:
+   ```powershell
+   pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
+   ```
 6. **Open a Small, Scoped PR**:
    - Target `<= 400` lines changed where practical.
    - Fill out `.github/PULL_REQUEST_TEMPLATE.md`.

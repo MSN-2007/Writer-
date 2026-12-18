@@ -71,6 +71,17 @@ dotnet run --project 3DWriter\3DWriter.csproj
 
 ---
 
+## Working with Multiple Agents
+
+- Start from a scoped issue (`.github/ISSUE_TEMPLATE/agent-task.yml`): one task = one branch/worktree.
+- `3DWriter/Core` is the parallelizable layer; WinForms UI (`3DWriter/*.cs`, forms) should be serialized or served by extracted services.
+- Do not modify `3DWriter/fonts/**`, generated `.Designer.cs`/`.resx`, or CI/lockfiles without the lead's approval.
+- Use `git worktree add ../3DWriter-<task> -b agent/<task-id> main`, push the branch, and open a PR. One integrator merges after CI.
+- Before a PR: `pwsh scripts/verify.ps1 -Release`. If coverage was collected, run `pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80`.
+- CI (`.github/workflows/ci.yml`) is authoritative. Do not push directly to `main`, disable/skip tests, or claim hardware testing without a recorded dry run (`docs/hardware-testing.md`).
+
+---
+
 ## Version & License
 - **Version:** `2.0.0.0` (`.NET 8.0` GRBL Pen-Plotter Fork)
 - **Upstream code:** [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) by Chris Mitchell — licensed under the **Apache License 2.0** (see [LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt) and [NOTICE](NOTICE)).
