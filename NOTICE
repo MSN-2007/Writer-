@@ -1,0 +1,24 @@
+3DWriter — GRBL Pen-Plotter Fork
+Copyright (c) 2026 Smash (MIT License for fork additions)
+
+This software is a modified fork of:
+  3DWriter (https://github.com/boy1dr/3DWriter)
+  Copyright (c) 2017 Chris Mitchell
+  Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE-2.0.txt)
+
+Summary of Modifications from Upstream:
+- Migrated project from .NET Framework 4.5.2 to .NET 8.0 Windows Forms.
+- Replaced 3D-printer/laser G-code generation (G28 homing, Z-axis pen moves,
+  heater/fan/laser M-codes) with GRBL-compatible pen-plotter output
+  (G21, G90, G92 X0 Y0, configurable Pen Up/Down commands + G4 dwell, M0/M2).
+- Added Machine Profile JSON persistence, SafeConfigStorage atomic/backup
+  writes, bounds checking (with AllowNegativeTravel and SwapXY), collinear
+  stroke simplification, Calibration Page, and built-in G-Code Simulator.
+- Added multi-page word-wrapping, JSON page presets, seeded handwriting
+  variation, .txt/.docx/.pdf document import, character filter, debounced
+  live preview, optional DOCX tables and linear equations, and xUnit tests.
+
+Hershey Font Data (3DWriter/fonts/):
+  Originally created by Dr. A. V. Hershey (U.S. National Bureau of Standards);
+  converted by James Hurt and Jari Komppa. Kept unmodified from upstream; see
+  individual .h font headers for full attribution and terms.

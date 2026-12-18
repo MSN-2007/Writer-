@@ -47,7 +47,7 @@ dotnet run --project 3DWriter\3DWriter.csproj
 ## Engineering Rules
 1. **No Hardware Claims**: Never claim physical hardware has been tested. Keep all machine-specific defaults user-editable and labeled as unverified placeholders.
 2. **Invariant Culture**: Always parse and format numbers with `CultureInfo.InvariantCulture` (`.` decimal separator, never `,`).
-3. **Strict Bounds Safety**: Always refuse to emit G-code when any point leaves the page or machine travel area (`240 x 300 mm` default, swapped when `SwapXY` is enabled), or when `InvertX`/`InvertY` would produce negative coordinates without `AllowNegativeTravel = true`. Report the exact offending line and character.
+3. **Strict Bounds Safety**: Always refuse to emit G-code when any point leaves the page or machine travel area (`240 x 300 mm` default, swapped when `SwapXY` is enabled; `[0, Max]` for normal axes and `[-Max, 0]` for inverted axes), or when `InvertX`/`InvertY` would produce negative coordinates without `AllowNegativeTravel = true`. Report the exact offending line and character.
 4. **Font Data Integrity**: Never modify any files under `3DWriter/fonts/`.
 5. **Repo Hygiene**: Do not commit `.vs/`, `bin/`, `obj/`, `publish/`, `*.user`, `*.pfx`, `presets/`, `machine_profile.json`, or `app_settings.json`.
 6. **Testing**: Keep `dotnet test 3DWriter.sln` passing with `0` warnings and `0` errors after every change.

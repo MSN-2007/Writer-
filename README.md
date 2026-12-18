@@ -17,7 +17,7 @@ A clean `.NET 8.0` WinForms fork of [boy1dr/3DWriter](https://github.com/boy1dr/
   - Footer: pen up + dwell, `G0 X0 Y0`, `M2`
   - Feed rates entered in `mm/sec` and emitted as `mm/min` (`F`) with `CultureInfo.InvariantCulture` (`.` decimal separator, never `,`)
   - Collinear point merging (Ramer-Douglas-Peucker) to reduce tiny `G1` moves
-  - Strict bounds checking against both page and machine area (refuses to generate and reports offending line & character)
+  - Strict bounds checking against both page and machine area (`[0, Max]` for normal axes, `[-Max, 0]` when `InvertX`/`InvertY` is used with `AllowNegativeTravel = true`, swapped when `SwapXY` is enabled; refuses to generate and reports offending line & character)
   - **Dry run** mode (pen is never lowered) and **Calibration Page** button (origin cross, margin rectangle, and test text line)
 - **Built-in G-Code Simulator**: Parses generated `.gcode` text directly (or loads plain linear GRBL `.gcode` files supporting `G0`/`G1`, `G4 P/S`, `G90`/`G92`, `M0`/`M2`/`M30`; arcs and 3D-printer/laser commands are flagged as warnings, and parsing stops at `M2`/`M30`) to display pen-down ink paths vs. faint pen-up travel moves, step through moves with a scrubber, and show total length, pen-down length, pen-lift count, `M0` page pauses, and estimated runtime.
 
@@ -64,6 +64,6 @@ dotnet run --project 3DWriter\3DWriter.csproj
 
 ## Version & License
 - **Version:** `2.0.0.0` (`.NET 8.0` GRBL Pen-Plotter Fork)
-- **Upstream code:** [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) by Chris Mitchell — licensed under the **Apache License 2.0** (upstream notices preserved in source file headers).
+- **Upstream code:** [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) by Chris Mitchell — licensed under the **Apache License 2.0** (see [LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt) and [NOTICE](NOTICE)).
 - **Fork modifications & additions:** Licensed under the **MIT License** — see [LICENSE](LICENSE).
 - **Hershey fonts:** Permissive distribution notice by Dr. A. V. Hershey / James Hurt / Jari Komppa (see headers in `3DWriter/fonts/*.h`).

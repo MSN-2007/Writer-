@@ -19,7 +19,7 @@ namespace _3DWriter.Core
         public double DrawSpeedMmPerSec { get; init; } = 50.0;
         public bool DryRun { get; init; } = false;
         public string FontName { get; init; } = "cursive";
-        public string AppVersion { get; init; } = "2.0.0";
+        public string AppVersion { get; init; } = "2.0.0.0";
     }
 
     public sealed class PageGCodeOutput
