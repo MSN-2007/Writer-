@@ -36,3 +36,29 @@
   - **Build:** `0 Warning(s)`, `0 Error(s)`
   - **Tests:** `14/14 Passed` (`GCodeGeneratorTests` + `GCodeSimulatorAndProfileTests`), including locale decimal invariance (`de-DE`), dry-run pen suppression, bounds-check line/char reporting, axis invert/swap, collinear reduction on `cursive.cmf`, calibration page bounds, and G-code simulator round-trip verification.
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Phases 2 & 3 — Pages, Presets, Variation, Import, & Character Filter
+**Date:** 2026-12-19
+**Status:** Built & unit-tested (NOT tested on physical hardware)
+
+### Changes Implemented
+- **Phase 2 — Pages, Presets, Pagination, & Variation**:
+  - Added `Core/PagePreset.cs` (`PagePreset` & `PagePresetStore`) storing named presets as JSON under `presets/` separately from `machine_profile.json`, pre-seeded with `Default A4` and `A4 ruled notebook`, and persisted `LastPresetName` in `app_settings.json`.
+  - Added `Core/HandwritingVariation.cs` for deterministic per-letter position, size, slant, and baseline jitter controlled by a variation slider (`0–100%`) and fixed integer seed.
+  - Added `Core/TextLayoutEngine.cs` for automatic word-wrapping to printable page width (preserving source line/column metadata for bounds errors), ruled line pitch override, and multi-page pagination.
+  - Extended `Core/GCodeGenerator.cs` with `GeneratePages(...)` supporting separate per-page `.gcode` files (`page1.gcode`, `page2.gcode`, ...) and a combined single-file export with `M0` paper-swap pauses and `G92 X0 Y0` reset between pages.
+  - Extended `Core/GCodeSimulator.cs` to track `M0` `PagePauseCount`.
+  - Updated `Form1.cs` & `Form1.Designer.cs` with page size presets (`A4`, `A5`, `Letter`, `Custom`), L/R/T/B margins, line gap/ruled pitch, preset Save/Delete controls, `Page 1 of N` navigation (`< Prev` / `Next >`), page outline/margin/ruled-line preview rendering, and variation slider + seed input.
+- **Phase 3 — Document Import & Character Filter**:
+  - Added NuGet packages `DocumentFormat.OpenXml` (`3.1.1`) and `PdfPig` (`0.1.16`).
+  - Added `Core/DocumentImporter.cs` for `.txt`, `.docx`, and `.pdf` extraction via `File > Open` (`Ctrl+O`), with an explicit message for PDFs lacking an extractable text layer (no OCR yet).
+  - Added `Core/CharacterFilter.cs` to always filter emojis, Greek letters, and characters unsupported by the selected Hershey font, reporting exact category counts.
+  - Switched input control in `Form1` to `RichTextBox` to highlight skipped characters in red, display the skipped-character report label, and provide a `Remove Skipped` button.
+
+### Verification Results
+- `dotnet test 3DWriter.sln --no-restore -v minimal`:
+  - **Build:** `0 Warning(s)`, `0 Error(s)`
+  - **Tests:** `21/21 Passed` (including new `Phase2And3Tests`: word-wrap & pagination, ruled line pitch, deterministic seeded handwriting variation, multi-page `M0` G-code simulation, preset JSON CRUD, character filter skip counts/categories, and `.txt`/`.docx`/missing-file import).
+- **Hardware Status:** Not verified on physical plotter hardware.

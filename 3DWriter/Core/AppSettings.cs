@@ -7,15 +7,22 @@ namespace _3DWriter.Core
     public class AppSettings
     {
         public string DefaultFont { get; set; } = "cursive";
+        public string LastPresetName { get; set; } = "Default A4";
         public double PageWidthMm { get; set; } = 210.0;
         public double PageHeightMm { get; set; } = 297.0;
         public double OffsetXMm { get; set; } = 20.0;
         public double OffsetYMm { get; set; } = 20.0;
+        public double MarginRightMm { get; set; } = 20.0;
+        public double MarginBottomMm { get; set; } = 20.0;
         public double TravelSpeedMmPerSec { get; set; } = 120.0;
         public double DrawSpeedMmPerSec { get; set; } = 50.0;
         public double FontScale { get; set; } = 0.2;
-        public double LineSpacingUnits { get; set; } = 0.0;
+        public double LineSpacingUnits { get; set; } = 2.0;
+        public double RuledLinePitchMm { get; set; } = 0.0;
         public double LetterSpacingUnits { get; set; } = 0.0;
+        public int HandwritingVariationPercent { get; set; } = 0;
+        public int VariationSeed { get; set; } = 42;
+        public bool SingleFileWithM0 { get; set; } = false;
         public bool SimpleFontsOnly { get; set; } = false;
         public int PreviewMultiplier { get; set; } = 2;
         public bool DryRun { get; set; } = true;
@@ -66,13 +73,18 @@ namespace _3DWriter.Core
         public void Normalize(MachineProfile profile)
         {
             if (string.IsNullOrWhiteSpace(DefaultFont)) DefaultFont = "cursive";
+            if (string.IsNullOrWhiteSpace(LastPresetName)) LastPresetName = "Default A4";
             if (PageWidthMm <= 0) PageWidthMm = profile.DefaultPageWidthMm;
             if (PageHeightMm <= 0) PageHeightMm = profile.DefaultPageHeightMm;
             if (OffsetXMm < 0) OffsetXMm = 0;
             if (OffsetYMm < 0) OffsetYMm = 0;
+            if (MarginRightMm < 0) MarginRightMm = 0;
+            if (MarginBottomMm < 0) MarginBottomMm = 0;
             if (TravelSpeedMmPerSec <= 0) TravelSpeedMmPerSec = profile.DefaultTravelSpeedMmPerSec;
             if (DrawSpeedMmPerSec <= 0) DrawSpeedMmPerSec = profile.DefaultDrawSpeedMmPerSec;
             if (FontScale <= 0) FontScale = 0.2;
+            if (RuledLinePitchMm < 0) RuledLinePitchMm = 0;
+            HandwritingVariationPercent = Math.Clamp(HandwritingVariationPercent, 0, 100);
             if (PreviewMultiplier != 1 && PreviewMultiplier != 2 && PreviewMultiplier != 4)
                 PreviewMultiplier = 2;
             InputText ??= "Welcome to 3DWriter!";

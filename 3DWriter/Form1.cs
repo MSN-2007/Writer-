@@ -1,4 +1,4 @@
-﻿/*
+/*
  * 3DWriter - Chris Mitchell 2017 - Apache 2.0 License
  * Modified for GRBL Pen Plotter handwriting machines
  */
@@ -20,10 +20,15 @@ namespace _3DWriter
         private HersheyFont _currentFont;
         private MachineProfile _machineProfile = new MachineProfile();
         private AppSettings _appSettings = new AppSettings();
+        private PagedLayoutResult _currentLayout;
+        private MultiPageGCodeResult _lastMultiPageResult;
+        private int _currentPageIndex = 0;
+
         private string _lastFilename = string.Empty;
         private string _lastGeneratedGCode = string.Empty;
         private bool _appFault = false;
-        private bool _suppressProfileSync = false;
+        private bool _suppressUiSync = false;
+        private bool _hadSkipHighlights = false;
         private int _previewMag = 2;
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
@@ -45,8 +50,10 @@ namespace _3DWriter
 
             _machineProfile = MachineProfile.LoadOrCreateDefault();
             _appSettings = AppSettings.LoadOrCreateDefault(_machineProfile);
+            PagePresetStore.EnsureDefaultPresets();
 
             LoadSettingsToUi();
+            RefreshPresetList(_appSettings.LastPresetName);
             LoadFonts(toolStripButton2.Checked);
             load_font(_appSettings.DefaultFont);
             render_stuff(false);
@@ -86,50 +93,140 @@ namespace _3DWriter
                 return;
 
             double scale = ParseDouble(fontscale_value.Text, 0.2);
+            double pitch = ParseDouble(ruledPitch.Text, 0.0);
+            double lineGap = ParseDouble(lspacing.Text, 2.0);
+            double effectivePitch = pitch > 0 ? pitch : (_currentFont.Height * scale + lineGap);
+
             toolStripStatusLabel1.Text = "Font: " + FontComboBox.Text;
-            toolStripStatusLabel2.Text = "Font Height: " + _currentFont.Height.ToString("0.##", CultureInfo.InvariantCulture) + " Units";
+            toolStripStatusLabel2.Text = $"Height: {(_currentFont.Height * scale):0.#}mm | Step: {effectivePitch:0.#}mm";
             lbl_font_height.Text = (_currentFont.Height * scale).ToString("0.##", CultureInfo.InvariantCulture);
         }
 
         private void LoadFonts(bool simpleFonts)
         {
-            FontComboBox.Items.Clear();
-            if (simpleFonts)
+            _suppressUiSync = true;
+            try
             {
-                FontComboBox.Items.Add("cursive");
-                FontComboBox.Items.Add("futural");
-                FontComboBox.Items.Add("scriptc");
-                FontComboBox.Items.Add("scripts");
-            }
-            else
-            {
-                string[] fileEntries = Directory.GetFiles(FontsDir, "*.cmf");
-                Array.Sort(fileEntries, StringComparer.OrdinalIgnoreCase);
-                foreach (string fileName in fileEntries)
+                FontComboBox.Items.Clear();
+                if (simpleFonts)
                 {
-                    string fontName = Path.GetFileNameWithoutExtension(fileName).Trim();
-                    if (!string.IsNullOrEmpty(fontName) && !FontComboBox.Items.Contains(fontName))
+                    FontComboBox.Items.Add("cursive");
+                    FontComboBox.Items.Add("futural");
+                    FontComboBox.Items.Add("scriptc");
+                    FontComboBox.Items.Add("scripts");
+                }
+                else
+                {
+                    string[] fileEntries = Directory.GetFiles(FontsDir, "*.cmf");
+                    Array.Sort(fileEntries, StringComparer.OrdinalIgnoreCase);
+                    foreach (string fileName in fileEntries)
                     {
-                        FontComboBox.Items.Add(fontName);
+                        string fontName = Path.GetFileNameWithoutExtension(fileName).Trim();
+                        if (!string.IsNullOrEmpty(fontName) && !FontComboBox.Items.Contains(fontName))
+                        {
+                            FontComboBox.Items.Add(fontName);
+                        }
                     }
                 }
-            }
 
-            if (FontComboBox.Items.Contains(_appSettings.DefaultFont))
-                FontComboBox.Text = _appSettings.DefaultFont;
-            else if (FontComboBox.Items.Count > 0)
-                FontComboBox.SelectedIndex = 0;
+                if (FontComboBox.Items.Contains(_appSettings.DefaultFont))
+                    FontComboBox.Text = _appSettings.DefaultFont;
+                else if (FontComboBox.Items.Count > 0)
+                    FontComboBox.SelectedIndex = 0;
+            }
+            finally
+            {
+                _suppressUiSync = false;
+            }
+        }
+
+        private void RefreshPresetList(string selectName)
+        {
+            _suppressUiSync = true;
+            try
+            {
+                cboPreset.Items.Clear();
+                foreach (string name in PagePresetStore.ListPresetNames())
+                {
+                    cboPreset.Items.Add(name);
+                }
+
+                if (!string.IsNullOrWhiteSpace(selectName) && cboPreset.Items.Contains(selectName))
+                {
+                    cboPreset.SelectedItem = selectName;
+                }
+                else if (cboPreset.Items.Count > 0)
+                {
+                    cboPreset.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                _suppressUiSync = false;
+            }
+        }
+
+        private void ApplyPresetToUi(PagePreset preset)
+        {
+            _suppressUiSync = true;
+            try
+            {
+                bedwidth.Text = preset.PageWidthMm.ToString("0.###", CultureInfo.InvariantCulture);
+                beddepth.Text = preset.PageHeightMm.ToString("0.###", CultureInfo.InvariantCulture);
+                offsetx.Text = preset.MarginLeftMm.ToString("0.###", CultureInfo.InvariantCulture);
+                marginRight.Text = preset.MarginRightMm.ToString("0.###", CultureInfo.InvariantCulture);
+                offsety.Text = preset.MarginTopMm.ToString("0.###", CultureInfo.InvariantCulture);
+                marginBottom.Text = preset.MarginBottomMm.ToString("0.###", CultureInfo.InvariantCulture);
+
+                lspacing.Text = preset.LineSpacingMm.ToString("0.###", CultureInfo.InvariantCulture);
+                ruledPitch.Text = preset.RuledLinePitchMm.ToString("0.###", CultureInfo.InvariantCulture);
+                letspacing.Text = preset.LetterSpacingUnits.ToString("0.###", CultureInfo.InvariantCulture);
+
+                fontscale_value.Text = preset.FontScale.ToString("0.###", CultureInfo.InvariantCulture);
+                trackBar1.Value = Math.Clamp((int)Math.Round(preset.FontScale * 100.0), trackBar1.Minimum, trackBar1.Maximum);
+
+                trackBarVariation.Value = Math.Clamp(preset.HandwritingVariationPercent, 0, 100);
+                lblVariationVal.Text = $"{trackBarVariation.Value}%";
+                tbVariationSeed.Text = preset.VariationSeed.ToString(CultureInfo.InvariantCulture);
+                chkSingleFileM0.Checked = preset.SingleFileWithM0;
+
+                if (!string.IsNullOrWhiteSpace(preset.FontName))
+                {
+                    if (!FontComboBox.Items.Contains(preset.FontName) && toolStripButton2.Checked)
+                    {
+                        toolStripButton2.Checked = false;
+                        toolStripButton2.Text = "All fonts";
+                        LoadFonts(false);
+                    }
+                    if (FontComboBox.Items.Contains(preset.FontName))
+                    {
+                        FontComboBox.Text = preset.FontName;
+                        load_font(preset.FontName);
+                    }
+                }
+
+                _appSettings.LastPresetName = preset.PresetName;
+                SyncPageSizeDropdownFromDimensions();
+                update_bed_size();
+                update_font_size();
+            }
+            finally
+            {
+                _suppressUiSync = false;
+            }
         }
 
         private void LoadSettingsToUi()
         {
-            _suppressProfileSync = true;
+            _suppressUiSync = true;
             try
             {
                 bedwidth.Text = _appSettings.PageWidthMm.ToString("0.###", CultureInfo.InvariantCulture);
                 beddepth.Text = _appSettings.PageHeightMm.ToString("0.###", CultureInfo.InvariantCulture);
                 offsetx.Text = _appSettings.OffsetXMm.ToString("0.###", CultureInfo.InvariantCulture);
+                marginRight.Text = _appSettings.MarginRightMm.ToString("0.###", CultureInfo.InvariantCulture);
                 offsety.Text = _appSettings.OffsetYMm.ToString("0.###", CultureInfo.InvariantCulture);
+                marginBottom.Text = _appSettings.MarginBottomMm.ToString("0.###", CultureInfo.InvariantCulture);
 
                 penup.Text = _machineProfile.PenUpCommand;
                 pendown.Text = _machineProfile.PenDownCommand;
@@ -142,12 +239,17 @@ namespace _3DWriter
                 dspeed.Text = _appSettings.DrawSpeedMmPerSec.ToString("0.###", CultureInfo.InvariantCulture);
 
                 fontscale_value.Text = _appSettings.FontScale.ToString("0.###", CultureInfo.InvariantCulture);
-                int sliderVal = Math.Clamp((int)Math.Round(_appSettings.FontScale * 100.0), trackBar1.Minimum, trackBar1.Maximum);
-                trackBar1.Value = sliderVal;
+                trackBar1.Value = Math.Clamp((int)Math.Round(_appSettings.FontScale * 100.0), trackBar1.Minimum, trackBar1.Maximum);
 
                 tb_input.Text = _appSettings.InputText;
                 lspacing.Text = _appSettings.LineSpacingUnits.ToString("0.###", CultureInfo.InvariantCulture);
+                ruledPitch.Text = _appSettings.RuledLinePitchMm.ToString("0.###", CultureInfo.InvariantCulture);
                 letspacing.Text = _appSettings.LetterSpacingUnits.ToString("0.###", CultureInfo.InvariantCulture);
+
+                trackBarVariation.Value = Math.Clamp(_appSettings.HandwritingVariationPercent, 0, 100);
+                lblVariationVal.Text = $"{trackBarVariation.Value}%";
+                tbVariationSeed.Text = _appSettings.VariationSeed.ToString(CultureInfo.InvariantCulture);
+                chkSingleFileM0.Checked = _appSettings.SingleFileWithM0;
                 dryrun.Checked = _appSettings.DryRun;
 
                 toolStripButton2.Checked = _appSettings.SimpleFontsOnly;
@@ -157,17 +259,33 @@ namespace _3DWriter
                 preview_mag2.Checked = _appSettings.PreviewMultiplier == 2;
                 preview_mag4.Checked = _appSettings.PreviewMultiplier == 4;
 
+                SyncPageSizeDropdownFromDimensions();
                 update_bed_size();
             }
             finally
             {
-                _suppressProfileSync = false;
+                _suppressUiSync = false;
             }
+        }
+
+        private void SyncPageSizeDropdownFromDimensions()
+        {
+            double w = ParseDouble(bedwidth.Text, 210);
+            double h = ParseDouble(beddepth.Text, 297);
+
+            if (Math.Abs(w - 210) < 0.1 && Math.Abs(h - 297) < 0.1)
+                cboPageSize.SelectedIndex = 0;
+            else if (Math.Abs(w - 148) < 0.1 && Math.Abs(h - 210) < 0.1)
+                cboPageSize.SelectedIndex = 1;
+            else if (Math.Abs(w - 215.9) < 0.2 && Math.Abs(h - 279.4) < 0.2)
+                cboPageSize.SelectedIndex = 2;
+            else
+                cboPageSize.SelectedIndex = 3;
         }
 
         private void SyncUiToModels()
         {
-            if (_suppressProfileSync)
+            if (_suppressUiSync)
                 return;
 
             _machineProfile.PenUpCommand = string.IsNullOrWhiteSpace(penup.Text) ? "M3 S300" : penup.Text.Trim();
@@ -181,16 +299,24 @@ namespace _3DWriter
             _appSettings.PageWidthMm = ParseDouble(bedwidth.Text, _machineProfile.DefaultPageWidthMm);
             _appSettings.PageHeightMm = ParseDouble(beddepth.Text, _machineProfile.DefaultPageHeightMm);
             _appSettings.OffsetXMm = Math.Max(0.0, ParseDouble(offsetx.Text, 20.0));
+            _appSettings.MarginRightMm = Math.Max(0.0, ParseDouble(marginRight.Text, 20.0));
             _appSettings.OffsetYMm = Math.Max(0.0, ParseDouble(offsety.Text, 20.0));
+            _appSettings.MarginBottomMm = Math.Max(0.0, ParseDouble(marginBottom.Text, 20.0));
             _appSettings.TravelSpeedMmPerSec = Math.Max(1.0, ParseDouble(tspeed.Text, _machineProfile.DefaultTravelSpeedMmPerSec));
             _appSettings.DrawSpeedMmPerSec = Math.Max(1.0, ParseDouble(dspeed.Text, _machineProfile.DefaultDrawSpeedMmPerSec));
             _appSettings.FontScale = Math.Max(0.01, ParseDouble(fontscale_value.Text, 0.2));
             _appSettings.InputText = tb_input.Text;
-            _appSettings.LineSpacingUnits = ParseDouble(lspacing.Text, 0.0);
+            _appSettings.LineSpacingUnits = ParseDouble(lspacing.Text, 2.0);
+            _appSettings.RuledLinePitchMm = Math.Max(0.0, ParseDouble(ruledPitch.Text, 0.0));
             _appSettings.LetterSpacingUnits = ParseDouble(letspacing.Text, 0.0);
+            _appSettings.HandwritingVariationPercent = trackBarVariation.Value;
+            _appSettings.VariationSeed = int.TryParse(tbVariationSeed.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed) ? seed : 42;
+            _appSettings.SingleFileWithM0 = chkSingleFileM0.Checked;
             _appSettings.DefaultFont = FontComboBox.Text;
             _appSettings.SimpleFontsOnly = toolStripButton2.Checked;
             _appSettings.DryRun = dryrun.Checked;
+            if (cboPreset.SelectedItem is string presetName)
+                _appSettings.LastPresetName = presetName;
 
             if (preview_mag1.Checked) _appSettings.PreviewMultiplier = 1;
             else if (preview_mag2.Checked) _appSettings.PreviewMultiplier = 2;
@@ -207,20 +333,32 @@ namespace _3DWriter
             _appSettings.Save();
         }
 
-        private bool TryBuildOptions(out GCodeGenerationOptions options)
+        private bool TryBuildPresetAndOptions(out PagePreset pagePreset, out GCodeGenerationOptions options)
         {
             SyncUiToModels();
 
             if (!TryParsePositive(bedwidth.Text, "Page Width", out double pageW) ||
                 !TryParsePositive(beddepth.Text, "Page Height", out double pageH) ||
-                !TryParseNonNegative(offsetx.Text, "Offset X", out double offX) ||
-                !TryParseNonNegative(offsety.Text, "Offset Y", out double offY) ||
+                !TryParseNonNegative(offsetx.Text, "Margin Left", out double marginL) ||
+                !TryParseNonNegative(marginRight.Text, "Margin Right", out double marginR) ||
+                !TryParseNonNegative(offsety.Text, "Margin Top", out double marginT) ||
+                !TryParseNonNegative(marginBottom.Text, "Margin Bottom", out double marginB) ||
                 !TryParseNonNegative(penwait.Text, "Pen Wait", out double waitSec) ||
                 !TryParsePositive(tspeed.Text, "Travel Speed", out double travelSec) ||
                 !TryParsePositive(dspeed.Text, "Draw Speed", out double drawSec) ||
-                !TryParseAny(lspacing.Text, "Line Spacing", out double lineSpacing) ||
+                !TryParseAny(lspacing.Text, "Line Gap", out double lineGap) ||
+                !TryParseNonNegative(ruledPitch.Text, "Ruled Pitch", out double pitchMm) ||
                 !TryParseAny(letspacing.Text, "Letter Spacing", out double letterSpacing))
             {
+                pagePreset = null;
+                options = null;
+                return false;
+            }
+
+            if (marginL + marginR >= pageW - 2.0 || marginT + marginB >= pageH - 2.0)
+            {
+                MessageBox.Show("Margins leave no printable area inside the page.", "Invalid Margins", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                pagePreset = null;
                 options = null;
                 return false;
             }
@@ -228,6 +366,7 @@ namespace _3DWriter
             if (string.IsNullOrWhiteSpace(penup.Text) || string.IsNullOrWhiteSpace(pendown.Text))
             {
                 MessageBox.Show("Pen Up and Pen Down commands cannot be empty.", "Invalid Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                pagePreset = null;
                 options = null;
                 return false;
             }
@@ -236,15 +375,37 @@ namespace _3DWriter
             _machineProfile.PenDownCommand = pendown.Text.Trim();
             _machineProfile.PenMoveWaitSeconds = waitSec;
 
+            int seed = int.TryParse(tbVariationSeed.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) ? s : 42;
+
+            pagePreset = new PagePreset
+            {
+                PresetName = cboPreset.SelectedItem as string ?? "Custom",
+                PageSizeName = cboPageSize.Text,
+                PageWidthMm = pageW,
+                PageHeightMm = pageH,
+                MarginLeftMm = marginL,
+                MarginRightMm = marginR,
+                MarginTopMm = marginT,
+                MarginBottomMm = marginB,
+                FontName = FontComboBox.Text,
+                FontScale = ParseDouble(fontscale_value.Text, 0.2),
+                LineSpacingMm = lineGap,
+                RuledLinePitchMm = pitchMm,
+                LetterSpacingUnits = letterSpacing,
+                HandwritingVariationPercent = trackBarVariation.Value,
+                VariationSeed = seed,
+                SingleFileWithM0 = chkSingleFileM0.Checked
+            };
+
             options = new GCodeGenerationOptions
             {
                 Profile = _machineProfile.Clone(),
                 PageWidthMm = pageW,
                 PageHeightMm = pageH,
-                OffsetXMm = offX,
-                OffsetYMm = offY,
-                FontScale = ParseDouble(fontscale_value.Text, 0.2),
-                LineSpacingUnits = lineSpacing,
+                OffsetXMm = marginL,
+                OffsetYMm = marginT,
+                FontScale = pagePreset.FontScale,
+                LineSpacingUnits = lineGap,
                 LetterSpacingUnits = letterSpacing,
                 TravelSpeedMmPerSec = travelSec,
                 DrawSpeedMmPerSec = drawSec,
@@ -255,12 +416,56 @@ namespace _3DWriter
             return true;
         }
 
+        private CharacterFilterResult ApplyCharacterFilterAndHighlight()
+        {
+            if (_currentFont == null)
+                return new CharacterFilterResult { FilteredText = tb_input.Text };
+
+            CharacterFilterResult filterResult = CharacterFilter.Filter(tb_input.Text, _currentFont);
+            lblSkippedReport.Text = filterResult.ReportMessage;
+            btnRemoveSkipped.Visible = filterResult.SkippedCount > 0;
+
+            if (filterResult.SkippedCount > 0 || _hadSkipHighlights)
+            {
+                int selStart = tb_input.SelectionStart;
+                int selLen = tb_input.SelectionLength;
+
+                tb_input.SuspendLayout();
+                try
+                {
+                    tb_input.SelectAll();
+                    tb_input.SelectionBackColor = tb_input.BackColor;
+                    tb_input.SelectionColor = tb_input.ForeColor;
+
+                    foreach (SkippedCharacterSpan span in filterResult.SkippedSpans)
+                    {
+                        if (span.StartIndex >= 0 && span.StartIndex + span.Length <= tb_input.TextLength)
+                        {
+                            tb_input.Select(span.StartIndex, span.Length);
+                            tb_input.SelectionBackColor = Color.FromArgb(255, 212, 212);
+                            tb_input.SelectionColor = Color.DarkRed;
+                        }
+                    }
+
+                    tb_input.Select(Math.Clamp(selStart, 0, tb_input.TextLength), Math.Max(0, selLen));
+                }
+                finally
+                {
+                    tb_input.ResumeLayout();
+                }
+
+                _hadSkipHighlights = filterResult.SkippedCount > 0;
+            }
+
+            return filterResult;
+        }
+
         private void render_stuff(bool saving, bool calibrationMode = false)
         {
             if (_currentFont == null)
                 return;
 
-            if (!TryBuildOptions(out GCodeGenerationOptions options))
+            if (!TryBuildPresetAndOptions(out PagePreset preset, out GCodeGenerationOptions options))
                 return;
 
             button1.Enabled = false;
@@ -272,41 +477,80 @@ namespace _3DWriter
 
             try
             {
-                GCodeGenerationResult result = calibrationMode
-                    ? GCodeGenerator.GenerateCalibrationPage(_currentFont, options)
-                    : GCodeGenerator.GenerateText(tb_input.Text, _currentFont, options);
+                if (calibrationMode)
+                {
+                    GCodeGenerationResult calRes = GCodeGenerator.GenerateCalibrationPage(_currentFont, options);
+                    _currentLayout = new PagedLayoutResult
+                    {
+                        Pages = new[] { new PageLayout { PageNumber = 1, Polylines = calRes.Polylines, LineCount = 1 } },
+                        OriginalPointCount = calRes.OriginalPointCount,
+                        SimplifiedPointCount = calRes.SimplifiedPointCount,
+                        EffectiveLinePitchMm = TextLayoutEngine.ComputeEffectiveLinePitchMm(_currentFont, preset)
+                    };
+                    _currentPageIndex = 0;
+                    UpdatePageNavUi();
+                    DrawPreviewBitmap(calRes.Polylines, preset);
 
-                DrawPreviewBitmap(result.Polylines, options);
+                    if (!calRes.Success)
+                    {
+                        _lastGeneratedGCode = string.Empty;
+                        _lastMultiPageResult = null;
+                        MessageBox.Show($"Out of bounds:\n\n{calRes.BoundsError}", "Bounds Check Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
 
-                if (!result.Success)
+                    _lastGeneratedGCode = calRes.GCode;
+                    _lastMultiPageResult = new MultiPageGCodeResult
+                    {
+                        Success = true,
+                        PageOutputs = new[] { new PageGCodeOutput { PageNumber = 1, GCode = calRes.GCode, Polylines = calRes.Polylines } },
+                        CombinedGCodeWithM0 = calRes.GCode
+                    };
+                    toolStripStatusLabel3.Text = "Calibration page ready";
+                    return;
+                }
+
+                CharacterFilterResult filtered = ApplyCharacterFilterAndHighlight();
+
+                _currentLayout = TextLayoutEngine.LayoutText(
+                    filtered.FilteredText,
+                    _currentFont,
+                    preset,
+                    _machineProfile.CollinearToleranceMm);
+
+                if (_currentPageIndex >= _currentLayout.Pages.Count)
+                    _currentPageIndex = Math.Max(0, _currentLayout.Pages.Count - 1);
+
+                UpdatePageNavUi();
+                DrawPreviewBitmap(_currentLayout.Pages[_currentPageIndex].Polylines, preset);
+
+                _lastMultiPageResult = GCodeGenerator.GeneratePages(
+                    _currentLayout,
+                    options,
+                    preset.SingleFileWithM0 || _currentLayout.Pages.Count > 1,
+                    filtered.FilteredText);
+
+                if (!_lastMultiPageResult.Success)
                 {
                     _lastGeneratedGCode = string.Empty;
-                    string msg = result.BoundsError != null
-                        ? $"Out of bounds — G-code was NOT generated.\n\n{result.BoundsError}"
+                    string msg = _lastMultiPageResult.BoundsError != null
+                        ? $"Out of bounds — G-code was NOT generated.\n\n{_lastMultiPageResult.BoundsError}"
                         : "Bounds check failed — G-code was NOT generated.";
                     toolStripStatusLabel3.Text = "Out of bounds!";
                     MessageBox.Show(msg, "Bounds Check Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
-                _lastGeneratedGCode = result.GCode;
-                toolStripStatusLabel3.Text = $"Points: {result.OriginalPointCount} -> {result.SimplifiedPointCount} (collinear merged)";
+                _lastGeneratedGCode = preset.SingleFileWithM0 && _lastMultiPageResult.PageOutputs.Count > 1
+                    ? _lastMultiPageResult.CombinedGCodeWithM0
+                    : _lastMultiPageResult.PageOutputs[_currentPageIndex].GCode;
+
+                toolStripStatusLabel3.Text =
+                    $"Pages: {_currentLayout.Pages.Count} | Points: {_currentLayout.OriginalPointCount} -> {_currentLayout.SimplifiedPointCount}";
 
                 if (saving)
                 {
-                    using SaveFileDialog save = new SaveFileDialog
-                    {
-                        FileName = !string.IsNullOrEmpty(_lastFilename)
-                            ? _lastFilename
-                            : (calibrationMode ? "calibration.gcode" : "3DWriter.gcode"),
-                        Filter = "Gcode File (*.gcode)|*.gcode"
-                    };
-
-                    if (save.ShowDialog(this) == DialogResult.OK)
-                    {
-                        _lastFilename = save.FileName;
-                        File.WriteAllText(save.FileName, result.GCode);
-                    }
+                    SaveGeneratedPages(_lastMultiPageResult, preset.SingleFileWithM0);
                 }
             }
             finally
@@ -318,7 +562,66 @@ namespace _3DWriter
             }
         }
 
-        private void DrawPreviewBitmap(IReadOnlyList<PlotPolyline> polylines, GCodeGenerationOptions options)
+        private void SaveGeneratedPages(MultiPageGCodeResult multiResult, bool singleFileWithM0)
+        {
+            int count = multiResult.PageOutputs.Count;
+            if (count == 0)
+                return;
+
+            using SaveFileDialog save = new SaveFileDialog
+            {
+                FileName = !string.IsNullOrEmpty(_lastFilename)
+                    ? _lastFilename
+                    : (count > 1 && !singleFileWithM0 ? "page.gcode" : "3DWriter.gcode"),
+                Filter = "Gcode File (*.gcode)|*.gcode"
+            };
+
+            if (save.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            _lastFilename = save.FileName;
+
+            if (count == 1)
+            {
+                File.WriteAllText(save.FileName, multiResult.PageOutputs[0].GCode);
+                return;
+            }
+
+            if (singleFileWithM0)
+            {
+                File.WriteAllText(save.FileName, multiResult.CombinedGCodeWithM0);
+                MessageBox.Show($"Saved {count} pages into single file with M0 pauses:\n{save.FileName}", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string dir = Path.GetDirectoryName(save.FileName) ?? AppContext.BaseDirectory;
+            string baseName = Path.GetFileNameWithoutExtension(save.FileName);
+            List<string> savedFiles = new List<string>(count);
+
+            foreach (PageGCodeOutput page in multiResult.PageOutputs)
+            {
+                string pagePath = Path.Combine(dir, $"{baseName}{page.PageNumber}.gcode");
+                File.WriteAllText(pagePath, page.GCode);
+                savedFiles.Add(Path.GetFileName(pagePath));
+            }
+
+            MessageBox.Show(
+                $"Saved {count} page files in {dir}:\n" + string.Join(", ", savedFiles),
+                "Export Complete",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+
+        private void UpdatePageNavUi()
+        {
+            int total = _currentLayout?.Pages.Count ?? 1;
+            int current = Math.Clamp(_currentPageIndex + 1, 1, total);
+            lblPageInfo.Text = $"Page {current} of {total}";
+            btnPrevPage.Enabled = _currentPageIndex > 0;
+            btnNextPage.Enabled = _currentPageIndex < total - 1;
+        }
+
+        private void DrawPreviewBitmap(IReadOnlyList<PlotPolyline> polylines, PagePreset preset)
         {
             int bmpW = Math.Max(10, pb_preview.Width);
             int bmpH = Math.Max(10, pb_preview.Height);
@@ -329,13 +632,40 @@ namespace _3DWriter
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.White);
 
-                float offXpx = (float)(options.OffsetXMm * _previewMag);
-                float offYpx = (float)(options.OffsetYMm * _previewMag);
+                float pageWpx = (float)(preset.PageWidthMm * _previewMag);
+                float pageHpx = (float)(preset.PageHeightMm * _previewMag);
+                float marginLpx = (float)(preset.MarginLeftMm * _previewMag);
+                float marginTpx = (float)(preset.MarginTopMm * _previewMag);
+                float marginRpx = (float)((preset.PageWidthMm - preset.MarginRightMm) * _previewMag);
+                float marginBpx = (float)((preset.PageHeightMm - preset.MarginBottomMm) * _previewMag);
 
-                using (Pen marginPen = new Pen(Color.FromArgb(60, 220, 40, 40), 1.5f))
+                // Page outline
+                using (Pen pagePen = new Pen(Color.DimGray, 1.5f))
                 {
-                    g.DrawLine(marginPen, 0, offYpx, bmpW, offYpx);
-                    g.DrawLine(marginPen, offXpx, 0, offXpx, bmpH);
+                    g.DrawRectangle(pagePen, 0, 0, Math.Min(bmpW - 1, pageWpx), Math.Min(bmpH - 1, pageHpx));
+                }
+
+                // Margin guide rectangle
+                using (Pen marginPen = new Pen(Color.FromArgb(90, 220, 40, 40), 1.2f) { DashStyle = DashStyle.Dash })
+                {
+                    if (marginRpx > marginLpx && marginBpx > marginTpx)
+                    {
+                        g.DrawRectangle(marginPen, marginLpx, marginTpx, marginRpx - marginLpx, marginBpx - marginTpx);
+                    }
+                }
+
+                // Ruled line guides when fixed ruled pitch is set
+                if (preset.RuledLinePitchMm > 0 && _currentFont != null)
+                {
+                    double baselineOffsetMm = _currentFont.Height * preset.FontScale * 0.75;
+                    using Pen rulePen = new Pen(Color.FromArgb(55, 70, 150, 220), 1f);
+                    for (double yMm = preset.MarginTopMm + baselineOffsetMm;
+                         yMm <= preset.PageHeightMm - preset.MarginBottomMm + 0.01;
+                         yMm += preset.RuledLinePitchMm)
+                    {
+                        float yPx = (float)(yMm * _previewMag);
+                        g.DrawLine(rulePen, marginLpx, yPx, marginRpx, yPx);
+                    }
                 }
 
                 using (Pen strokePen = new Pen(Color.Blue, 1.2f))
@@ -387,6 +717,189 @@ namespace _3DWriter
             {
                 beddepth.BackColor = Color.Red;
             }
+        }
+
+        private void openFileToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            using OpenFileDialog ofd = new OpenFileDialog
+            {
+                Title = "Open Document",
+                Filter = "Supported Documents (*.txt;*.docx;*.pdf)|*.txt;*.docx;*.pdf|Text Files (*.txt)|*.txt|Word Documents (*.docx)|*.docx|PDF Files (*.pdf)|*.pdf|All Files (*.*)|*.*"
+            };
+
+            if (ofd.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            DocumentImportResult importResult = DocumentImporter.ImportFile(ofd.FileName);
+            if (!importResult.Success)
+            {
+                MessageBox.Show(importResult.Message, "Import Notice", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            tb_input.Text = importResult.ExtractedText;
+            _currentPageIndex = 0;
+
+            CharacterFilterResult filterResult = ApplyCharacterFilterAndHighlight();
+            if (filterResult.SkippedCount > 0)
+            {
+                MessageBox.Show(
+                    $"Imported '{Path.GetFileName(ofd.FileName)}'.\n\n{filterResult.ReportMessage}.\nSkipped characters are highlighted in red in the text box.",
+                    "Character Filter Report",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+
+            render_stuff(false);
+        }
+
+        private void btnRemoveSkipped_Click(object sender, EventArgs e)
+        {
+            if (_currentFont == null)
+                return;
+
+            CharacterFilterResult filterResult = CharacterFilter.Filter(tb_input.Text, _currentFont);
+            tb_input.Text = filterResult.FilteredText;
+            _hadSkipHighlights = false;
+            lblSkippedReport.Text = string.Empty;
+            btnRemoveSkipped.Visible = false;
+            render_stuff(false);
+        }
+
+        private void btnPrevPage_Click(object sender, EventArgs e)
+        {
+            if (_currentLayout == null || _currentPageIndex <= 0)
+                return;
+
+            _currentPageIndex--;
+            render_stuff(false);
+        }
+
+        private void btnNextPage_Click(object sender, EventArgs e)
+        {
+            if (_currentLayout == null || _currentPageIndex >= _currentLayout.Pages.Count - 1)
+                return;
+
+            _currentPageIndex++;
+            render_stuff(false);
+        }
+
+        private void cboPreset_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_suppressUiSync || cboPreset.SelectedItem is not string name)
+                return;
+
+            PagePreset loaded = PagePresetStore.LoadPreset(name);
+            if (loaded != null)
+            {
+                ApplyPresetToUi(loaded);
+                _currentPageIndex = 0;
+                render_stuff(false);
+            }
+        }
+
+        private void btnSavePreset_Click(object sender, EventArgs e)
+        {
+            if (!TryBuildPresetAndOptions(out PagePreset preset, out _))
+                return;
+
+            string currentName = cboPreset.SelectedItem as string ?? "My Preset";
+            string newName = PromptForText("Save Page Preset", "Preset name (saved as JSON in presets/):", currentName);
+            if (string.IsNullOrWhiteSpace(newName))
+                return;
+
+            preset.PresetName = newName.Trim();
+            PagePresetStore.SavePreset(preset);
+            _appSettings.LastPresetName = preset.PresetName;
+            RefreshPresetList(preset.PresetName);
+            toolStripStatusLabel3.Text = $"Saved preset '{preset.PresetName}'";
+        }
+
+        private void btnDeletePreset_Click(object sender, EventArgs e)
+        {
+            if (cboPreset.SelectedItem is not string name)
+                return;
+
+            if (cboPreset.Items.Count <= 1)
+            {
+                MessageBox.Show("Keep at least one preset.", "Delete Preset", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (MessageBox.Show($"Delete preset '{name}'?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                PagePresetStore.DeletePreset(name);
+                RefreshPresetList(string.Empty);
+                if (cboPreset.SelectedItem is string nextName)
+                {
+                    PagePreset loaded = PagePresetStore.LoadPreset(nextName);
+                    if (loaded != null)
+                    {
+                        ApplyPresetToUi(loaded);
+                        render_stuff(false);
+                    }
+                }
+            }
+        }
+
+        private void cboPageSize_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_suppressUiSync)
+                return;
+
+            _suppressUiSync = true;
+            try
+            {
+                switch (cboPageSize.SelectedIndex)
+                {
+                    case 0: // A4
+                        bedwidth.Text = "210";
+                        beddepth.Text = "297";
+                        break;
+                    case 1: // A5
+                        bedwidth.Text = "148";
+                        beddepth.Text = "210";
+                        break;
+                    case 2: // Letter
+                        bedwidth.Text = "215.9";
+                        beddepth.Text = "279.4";
+                        break;
+                }
+                update_bed_size();
+            }
+            finally
+            {
+                _suppressUiSync = false;
+            }
+        }
+
+        private void trackBarVariation_Scroll(object sender, EventArgs e)
+        {
+            lblVariationVal.Text = $"{trackBarVariation.Value}%";
+        }
+
+        private static string PromptForText(string title, string prompt, string defaultValue)
+        {
+            using Form form = new Form
+            {
+                Text = title,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ClientSize = new Size(360, 125)
+            };
+
+            var lbl = new Label { Location = new Point(12, 12), Size = new Size(336, 20), Text = prompt };
+            var tb = new TextBox { Location = new Point(12, 36), Size = new Size(336, 22), Text = defaultValue };
+            var ok = new Button { Location = new Point(192, 76), Size = new Size(75, 28), Text = "OK", DialogResult = DialogResult.OK };
+            var cancel = new Button { Location = new Point(273, 76), Size = new Size(75, 28), Text = "Cancel", DialogResult = DialogResult.Cancel };
+
+            form.Controls.AddRange(new Control[] { lbl, tb, ok, cancel });
+            form.AcceptButton = ok;
+            form.CancelButton = cancel;
+
+            return form.ShowDialog() == DialogResult.OK ? tb.Text : string.Empty;
         }
 
         private void button1_Click(object sender, EventArgs e)
@@ -454,7 +967,7 @@ namespace _3DWriter
                 _machineProfile = dialog.ResultProfile;
                 _machineProfile.Save();
 
-                _suppressProfileSync = true;
+                _suppressUiSync = true;
                 try
                 {
                     penup.Text = _machineProfile.PenUpCommand;
@@ -466,7 +979,7 @@ namespace _3DWriter
                 }
                 finally
                 {
-                    _suppressProfileSync = false;
+                    _suppressUiSync = false;
                 }
 
                 render_stuff(false);
@@ -475,7 +988,7 @@ namespace _3DWriter
 
         private void AxisMapping_CheckedChanged(object sender, EventArgs e)
         {
-            if (!_suppressProfileSync)
+            if (!_suppressUiSync)
             {
                 SyncUiToModels();
             }
@@ -516,11 +1029,13 @@ namespace _3DWriter
         private void bedwidth_TextChanged(object sender, EventArgs e)
         {
             update_bed_size();
+            if (!_suppressUiSync) SyncPageSizeDropdownFromDimensions();
         }
 
         private void beddepth_TextChanged(object sender, EventArgs e)
         {
             update_bed_size();
+            if (!_suppressUiSync) SyncPageSizeDropdownFromDimensions();
         }
 
         private void FontComboBox_SelectedIndexChanged(object sender, EventArgs e)
@@ -577,6 +1092,7 @@ namespace _3DWriter
             LoadFonts(toolStripButton2.Checked);
             load_font(_appSettings.DefaultFont);
             update_font_size();
+            _currentPageIndex = 0;
             render_stuff(false);
         }
 

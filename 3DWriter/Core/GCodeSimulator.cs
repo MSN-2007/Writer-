@@ -55,6 +55,7 @@ namespace _3DWriter.Core
         public double PenUpLengthMm { get; init; }
         public int PenLiftCount { get; init; }
         public int PenDownCount { get; init; }
+        public int PagePauseCount { get; init; }
         public double EstimatedTimeSeconds { get; init; }
         public double MinX { get; init; }
         public double MaxX { get; init; }
@@ -101,6 +102,7 @@ namespace _3DWriter.Core
             double penUpLength = 0.0;
             int penLiftCount = 0;
             int penDownCount = 0;
+            int pagePauseCount = 0;
             double totalTimeSec = 0.0;
 
             string[] rawLines = (gcodeText ?? string.Empty).Replace("\r\n", "\n").Split('\n');
@@ -195,7 +197,11 @@ namespace _3DWriter.Core
 
                         case 'M':
                             int mCode = (int)Math.Round(val);
-                            if (mCode == 2 || mCode == 30)
+                            if (mCode == 0)
+                            {
+                                pagePauseCount++;
+                            }
+                            else if (mCode == 2 || mCode == 30)
                             {
                                 ended = true;
                             }
@@ -281,6 +287,7 @@ namespace _3DWriter.Core
                 PenUpLengthMm = penUpLength,
                 PenLiftCount = penLiftCount,
                 PenDownCount = penDownCount,
+                PagePauseCount = pagePauseCount,
                 EstimatedTimeSeconds = totalTimeSec,
                 MinX = minX,
                 MaxX = maxX,

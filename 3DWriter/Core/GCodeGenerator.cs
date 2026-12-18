@@ -22,6 +22,23 @@ namespace _3DWriter.Core
         public string AppVersion { get; init; } = "2.0.0";
     }
 
+    public sealed class PageGCodeOutput
+    {
+        public int PageNumber { get; init; }
+        public string GCode { get; init; } = string.Empty;
+        public IReadOnlyList<PlotPolyline> Polylines { get; init; } = Array.Empty<PlotPolyline>();
+    }
+
+    public sealed class MultiPageGCodeResult
+    {
+        public bool Success { get; init; }
+        public BoundsCheckError? BoundsError { get; init; }
+        public IReadOnlyList<PageGCodeOutput> PageOutputs { get; init; } = Array.Empty<PageGCodeOutput>();
+        public string CombinedGCodeWithM0 { get; init; } = string.Empty;
+        public int OriginalPointCount { get; init; }
+        public int SimplifiedPointCount { get; init; }
+    }
+
     public static class GCodeGenerator
     {
         private const double BoundsEpsilon = 1e-6;
@@ -183,6 +200,107 @@ namespace _3DWriter.Core
             return (polylines, origPoints, simpPoints);
         }
 
+        public static MultiPageGCodeResult GeneratePages(
+            PagedLayoutResult layout,
+            GCodeGenerationOptions options,
+            bool buildCombinedWithM0,
+            string? inputSummary = null)
+        {
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
+            if (options == null) throw new ArgumentNullException(nameof(options));
+
+            List<PageGCodeOutput> pageOutputs = new List<PageGCodeOutput>(layout.Pages.Count);
+
+            foreach (PageLayout page in layout.Pages)
+            {
+                GCodeGenerationResult pageRes = GenerateFromPolylines(
+                    page.Polylines,
+                    options,
+                    layout.OriginalPointCount,
+                    layout.SimplifiedPointCount,
+                    $"Page {page.PageNumber} of {layout.Pages.Count}" + (string.IsNullOrEmpty(inputSummary) ? "" : $" | {inputSummary}"));
+
+                if (!pageRes.Success)
+                {
+                    return new MultiPageGCodeResult
+                    {
+                        Success = false,
+                        BoundsError = pageRes.BoundsError,
+                        OriginalPointCount = layout.OriginalPointCount,
+                        SimplifiedPointCount = layout.SimplifiedPointCount
+                    };
+                }
+
+                pageOutputs.Add(new PageGCodeOutput
+                {
+                    PageNumber = page.PageNumber,
+                    GCode = pageRes.GCode,
+                    Polylines = page.Polylines
+                });
+            }
+
+            string combined = string.Empty;
+            if (buildCombinedWithM0)
+            {
+                combined = BuildCombinedM0GCode(layout.Pages, options, inputSummary);
+            }
+
+            return new MultiPageGCodeResult
+            {
+                Success = true,
+                PageOutputs = pageOutputs,
+                CombinedGCodeWithM0 = combined,
+                OriginalPointCount = layout.OriginalPointCount,
+                SimplifiedPointCount = layout.SimplifiedPointCount
+            };
+        }
+
+        private static string BuildCombinedM0GCode(
+            IReadOnlyList<PageLayout> pages,
+            GCodeGenerationOptions options,
+            string? inputSummary)
+        {
+            MachineProfile profile = options.Profile;
+            double travelFeed = Math.Max(1.0, Math.Round(options.TravelSpeedMmPerSec * 60.0));
+            double drawFeed = Math.Max(1.0, Math.Round(options.DrawSpeedMmPerSec * 60.0));
+            string penUp = profile.PenUpCommand.Trim();
+            string penDown = profile.PenDownCommand.Trim();
+            string dwell = profile.PenMoveWaitSeconds > 0
+                ? $"G4 P{FormatNum(profile.PenMoveWaitSeconds)}"
+                : string.Empty;
+
+            StringBuilder sb = new StringBuilder();
+            AppendHeader(sb, options, travelFeed, drawFeed, penUp, penDown, dwell,
+                $"Multi-page ({pages.Count} pages, M0 pause between pages)" + (string.IsNullOrEmpty(inputSummary) ? "" : $" | {inputSummary}"));
+
+            for (int pIdx = 0; pIdx < pages.Count; pIdx++)
+            {
+                PageLayout page = pages[pIdx];
+                sb.AppendLine($"; === Page {page.PageNumber} of {pages.Count} ===");
+
+                AppendPolylinesBody(sb, page.Polylines, options, travelFeed, drawFeed, penUp, penDown, dwell, out bool isPenDown);
+
+                if (isPenDown)
+                {
+                    AppendPenCommand(sb, penUp, dwell);
+                }
+
+                if (pIdx < pages.Count - 1)
+                {
+                    sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
+                    sb.AppendLine($"; Swap paper for Page {pIdx + 2} of {pages.Count}, then resume");
+                    sb.AppendLine("M0");
+                    sb.AppendLine("G92 X0 Y0");
+                    AppendPenCommand(sb, penUp, dwell);
+                }
+            }
+
+            AppendPenCommand(sb, penUp, dwell);
+            sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
+            sb.AppendLine("M2");
+            return sb.ToString();
+        }
+
         public static GCodeGenerationResult GenerateFromPolylines(
             IReadOnlyList<PlotPolyline> polylines,
             GCodeGenerationOptions options,
@@ -244,6 +362,36 @@ namespace _3DWriter.Core
                 : string.Empty;
 
             StringBuilder sb = new StringBuilder();
+            AppendHeader(sb, options, travelFeed, drawFeed, penUp, penDown, dwell, inputSummary);
+
+            AppendPolylinesBody(sb, polylines, options, travelFeed, drawFeed, penUp, penDown, dwell, out _);
+
+            // GRBL Footer
+            AppendPenCommand(sb, penUp, dwell);
+            sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
+            sb.AppendLine("M2");
+
+            return new GCodeGenerationResult
+            {
+                Success = true,
+                GCode = sb.ToString(),
+                Polylines = polylines,
+                OriginalPointCount = originalPointCount,
+                SimplifiedPointCount = simplifiedPointCount
+            };
+        }
+
+        private static void AppendHeader(
+            StringBuilder sb,
+            GCodeGenerationOptions options,
+            double travelFeed,
+            double drawFeed,
+            string penUp,
+            string penDown,
+            string dwell,
+            string? inputSummary)
+        {
+            MachineProfile profile = options.Profile;
             sb.AppendLine($"; Generated with 3DWriter {options.AppVersion} (GRBL Pen Plotter Fork)");
             sb.AppendLine("; WARNING: Machine defaults are unverified. Run a Dry Run before plotting on paper.");
             sb.AppendLine($"; Profile: {profile.ProfileName}");
@@ -266,8 +414,21 @@ namespace _3DWriter.Core
             sb.AppendLine("G90");
             sb.AppendLine("G92 X0 Y0");
             AppendPenCommand(sb, penUp, dwell);
+        }
 
-            bool isPenDown = false;
+        private static void AppendPolylinesBody(
+            StringBuilder sb,
+            IReadOnlyList<PlotPolyline> polylines,
+            GCodeGenerationOptions options,
+            double travelFeed,
+            double drawFeed,
+            string penUp,
+            string penDown,
+            string dwell,
+            out bool isPenDown)
+        {
+            MachineProfile profile = options.Profile;
+            isPenDown = false;
             PlotPoint? lastMachinePoint = null;
 
             foreach (PlotPolyline poly in polylines)
@@ -304,29 +465,6 @@ namespace _3DWriter.Core
                     lastMachinePoint = ptMachine;
                 }
             }
-
-            // GRBL Footer
-            if (isPenDown || polylines.Count == 0)
-            {
-                AppendPenCommand(sb, penUp, dwell);
-            }
-            else
-            {
-                // Ensure pen is explicitly up before returning home
-                AppendPenCommand(sb, penUp, dwell);
-            }
-
-            sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
-            sb.AppendLine("M2");
-
-            return new GCodeGenerationResult
-            {
-                Success = true,
-                GCode = sb.ToString(),
-                Polylines = polylines,
-                OriginalPointCount = originalPointCount,
-                SimplifiedPointCount = simplifiedPointCount
-            };
         }
 
         public static BoundsCheckError? CheckBounds(

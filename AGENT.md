@@ -6,17 +6,22 @@ This repository is a fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWrite
 ## Architecture
 - **Target Framework**: `.NET 8.0` (`net8.0-windows`, Windows Forms)
 - **Solution**: `3DWriter.sln`
-  - `3DWriter/3DWriter.csproj`: WinForms application & `Core/` engine
+  - `3DWriter/3DWriter.csproj`: WinForms application & `Core/` engine (`DocumentFormat.OpenXml`, `PdfPig`)
   - `3DWriter.Tests/3DWriter.Tests.csproj`: xUnit automated tests
 - **Core Modules (`3DWriter/Core/`)**:
   - `MachineProfile.cs`: Persists `machine_profile.json` next to the executable (max area `240x300 mm`, default A4 `210x297 mm`, Pen Up/Down commands, dwell seconds, axis invert/swap, collinear tolerance).
-  - `AppSettings.cs`: Persists `app_settings.json` next to the executable (UI state, last font/scale/margins/speeds, first-run warning flag).
+  - `AppSettings.cs`: Persists `app_settings.json` next to the executable (UI state, last preset/font/scale/margins/speeds, variation slider & seed, first-run warning flag).
+  - `PagePreset.cs`: Manages named JSON page presets in `presets/` (`Default A4`, `A4 ruled notebook`, etc.) separately from `machine_profile.json`.
   - `HersheyFont.cs`: Loads Hershey `.cmf` font files from `fonts/` using `CultureInfo.InvariantCulture` and chains segments into polylines. **Never modify files under `fonts/`.**
   - `StrokeSimplifier.cs`: Ramer-Douglas-Peucker collinear point merging to reduce tiny `G1` moves.
-  - `GCodeGenerator.cs`: Bounds-checks against page and machine area (reporting offending line/character), applies axis mapping (`InvertX`, `InvertY`, `SwapXY`), and emits GRBL-only G-code (`G21`, `G90`, `G92 X0 Y0`, pen commands + `G4 P<sec>`, `G0`, `G1`, `M2`).
-  - `GCodeSimulator.cs`: Standalone G-code parser that reads generated `.gcode` text directly, tracks position, pen state, path lengths, pen lifts, and estimated time.
+  - `HandwritingVariation.cs`: Deterministic per-letter jitter in position, size, slant, and baseline using a fixed seed.
+  - `TextLayoutEngine.cs`: Word-wraps text to the printable page width, handles ruled line pitch, splits into pages automatically, and preserves source line/column metadata.
+  - `CharacterFilter.cs`: Always-on filter that removes emojis, Greek letters, and characters unsupported by the selected Hershey font, returning exact spans and counts.
+  - `DocumentImporter.cs`: Imports `.txt`, `.docx` (`DocumentFormat.OpenXml`), and `.pdf` (`PdfPig`) into the editable input box, flagging PDFs with no text layer.
+  - `GCodeGenerator.cs`: Bounds-checks against page and machine area (reporting offending line/character), applies axis mapping (`InvertX`, `InvertY`, `SwapXY`), and emits GRBL-only G-code (`G21`, `G90`, `G92 X0 Y0`, pen commands + `G4 P<sec>`, `G0`, `G1`, `M0` page pauses, `M2`).
+  - `GCodeSimulator.cs`: Standalone G-code parser that reads generated `.gcode` text directly, tracks position, pen state, path lengths, pen lifts, `M0` page pauses, and estimated time.
 - **UI Forms (`3DWriter/`)**:
-  - `Form1.cs`: Main 3-column WinForms interface.
+  - `Form1.cs`: Main 3-column WinForms interface with `RichTextBox` skipped-character highlighting, page navigation (`Page 1 of N`), presets, variation slider/seed, and `File > Open`.
   - `MachineProfileForm.cs`: Modal editor for machine profile JSON settings.
   - `GCodeSimulatorForm.cs`: Interactive visual G-code simulator & metrics viewer.
 
