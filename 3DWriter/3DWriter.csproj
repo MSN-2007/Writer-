@@ -20,14 +20,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Properties\Settings.Designer.cs" />
-    <None Remove="Properties\Settings.settings" />
-    <None Remove="App.config" />
-    <None Remove="3DWriter_1_TemporaryKey.pfx" />
-    <None Remove="3DWriter_TemporaryKey.pfx" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Content Include="3dwriter_logo_icon_icon_xIo_icon.ico" />
     <Content Include="3dwriter_logo_icon_square_logo_GD4_icon.ico" />
     <Content Include="3dwriter_logo_transparent_background_square_logo_Qh2_icon.ico" />

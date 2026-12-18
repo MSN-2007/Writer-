@@ -83,3 +83,20 @@
 ### Verification Results
 - `dotnet test 3DWriter.sln --no-restore -v minimal`: **0 Warning(s), 0 Error(s), 25/25 Passed** (added `Phase4And5Tests`: equation parser superscripts/subscripts & Greek filtering, Unicode scripts & `[EQ]` marker, layout rendering raised superscript vs. disabled marker, and DOCX table grid/cell extraction with Greek filtering).
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Cleanup & Documentation Pass
+**Date:** 2026-12-19
+**Status:** Complete — `0` warnings, `0` errors, `25/25` unit tests passed (NOT tested on physical hardware)
+
+### Changes Implemented
+- Removed **297** stale tracked upstream artifacts from git (`.vs/`, `3DWriter/bin/`, `3DWriter/obj/`, `3DWriter/publish/`, `3DWriter/3DWriter.csproj.user`, `3DWriter/3DWriter_TemporaryKey.pfx`, `3DWriter/App.config`, `3DWriter/Properties/Settings.settings`, `3DWriter/Properties/Settings.Designer.cs`). All font files under `3DWriter/fonts/` were left untouched.
+- Removed obsolete `<Compile Remove>` / `<None Remove>` entries from `3DWriter/3DWriter.csproj`.
+- Removed unused `using` directives in `Core/CharacterFilter.cs` and `Core/TextLayoutEngine.cs`.
+- Updated `.gitignore` to ignore `publish/`, `presets/`, `machine_profile.json`, and `app_settings.json`.
+- Refreshed `AGENT.md` and `README.md` to reflect the final clean repository layout, all 5 completed phases, commands, and safety checklist.
+
+### Verification Results
+- `dotnet test 3DWriter.sln --no-restore -v minimal`: **0 Warning(s), 0 Error(s), 25/25 Passed**.
+- **Hardware Status:** Not verified on physical plotter hardware.
