@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore with lockfiles
+        run: dotnet restore 3DWriter.sln --locked-mode
+
+      - name: Build Release
+        run: dotnet build 3DWriter.sln --no-restore --configuration Release
+
+      - name: Test Release
+        run: dotnet test 3DWriter.sln --no-build --configuration Release
+
+      - name: Publish framework-dependent portable build
+        run: >
+          dotnet publish 3DWriter/3DWriter.csproj
+          --configuration Release
+          --self-contained false
+          --output artifacts/portable
+
+      - name: Package and verify portable build
+        shell: pwsh
+        run: |
+          $zip = "artifacts/3DWriter-${{ github.ref_name }}-win-x64.zip"
+          pwsh scripts/release-pack.ps1 -PublishPath artifacts/portable -OutputPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          Write-Host "SHA256: $hash"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3DWriter-${{ github.ref_name }}-win-x64
+          path: artifacts/3DWriter-${{ github.ref_name }}-win-x64.zip
+          if-no-files-found: error
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = "artifacts/3DWriter-$tag-win-x64.zip"
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          $notes = @"
+          ## 3DWriter $tag
+
+          SHA256: $hash
+
+          Packaging does not prove hardware/print readiness. See CHANGELOG.md and docs/hardware-testing.md.
+          "@
+          $notes | Out-File -Encoding utf8 release-notes.md
+          gh release create $tag $zip --title $tag --notes-file release-notes.md --verify-tag

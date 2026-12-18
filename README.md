@@ -52,6 +52,10 @@ dotnet test 3DWriter.sln --no-restore -v minimal
 dotnet run --project 3DWriter\3DWriter.csproj
 ```
 
+Releases are built by `.github/workflows/release.yml` on `v*` tags. See
+[docs/release.md](docs/release.md) for the version/tag/checksum process and the
+framework-dependent vs self-contained tradeoff.
+
 ---
 
 ## Configuration Files

@@ -18,5 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `SchemaVersion` tracking in `MachineProfile`, `AppSettings`, and `PagePreset`.
   - `PlotSessionService` headless orchestration extracted from `Form1`.
   - Import file size cap (`20 MB` default) in `DocumentImporter`.
-  - `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `packages.lock.json`, `.github/workflows/ci.yml`, `.github/workflows/nightly.yml`, `CODEOWNERS`, issue/PR templates, `scripts/verify.ps1`, and `docs/`.
+  - `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `packages.lock.json`, `.github/workflows/ci.yml`, `.github/workflows/nightly.yml`, `CODEOWNERS`, issue/PR templates, `scripts/verify.ps1`, `scripts/check-coverage.ps1`, and `docs/`.
+  - Core coverage gate (`scripts/check-coverage.ps1`, 80% minimum) runs in CI after the coverage collection.
+  - Tagged `release.yml` packaging: `win-x64` framework-dependent portable zip, publish verification (`3DWriter.exe`, DLL, runtime config, `.cmf` fonts), SHA-256, GitHub release, and `scripts/release-pack.ps1`; `docs/release.md` documents the process and the self-contained alternative.
 - **Licensing**: Added `LICENSE-APACHE-2.0.txt` and `NOTICE` for upstream `boy1dr/3DWriter` attribution alongside MIT `LICENSE` for fork additions.
