@@ -35,7 +35,7 @@ jobs:
         run: dotnet publish 3DWriter/3DWriter.csproj --no-restore --configuration Release -o artifacts/portable
 
       - name: Upload portable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 3DWriter-portable-win
           path: artifacts/portable/**
