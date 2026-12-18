@@ -54,6 +54,15 @@ dotnet run --project 3DWriter\3DWriter.csproj
 
 ---
 
+## Configuration Files
+| File / Folder | Purpose | Location |
+|---------------|---------|----------|
+| `machine_profile.json` | Machine dimensions, servo commands, dwell, axis flags | Next to `.exe` (or `%LocalAppData%\3DWriter\` if read-only) |
+| `app_settings.json` | Last UI settings, last preset, privacy toggle (`RememberInputText`) | Same writable folder (`.bak` backup on every save) |
+| `presets/*.json` | Saved page presets (`Default A4`, `A4 ruled notebook`, custom) | `presets/` in the same writable folder |
+
+---
+
 ## First-Time Hardware Testing Checklist (Dry Run First)
 1. Enable **Dry run** (`pen is always up`).
 2. Place the pen clear above the paper's **top-left corner** and send `G92 X0 Y0` in UGS (or run the **Calibration Page**).

@@ -12,6 +12,8 @@ namespace _3DWriter.Core
         public double PageHeightMm { get; init; } = 297.0;
         public double OffsetXMm { get; init; } = 20.0;
         public double OffsetYMm { get; init; } = 20.0;
+        public double MarginRightMm { get; init; } = double.NaN;
+        public double MarginBottomMm { get; init; } = double.NaN;
         public double FontScale { get; init; } = 0.2;
         public double LineSpacingUnits { get; init; } = 0.0;
         public double LetterSpacingUnits { get; init; } = 0.0;
@@ -157,8 +159,10 @@ namespace _3DWriter.Core
             double pageH = options.PageHeightMm;
             double left = options.OffsetXMm;
             double top = options.OffsetYMm;
-            double right = pageW - options.OffsetXMm;
-            double bottom = pageH - options.OffsetYMm;
+            double marginR = double.IsNaN(options.MarginRightMm) ? options.OffsetXMm : options.MarginRightMm;
+            double marginB = double.IsNaN(options.MarginBottomMm) ? options.OffsetYMm : options.MarginBottomMm;
+            double right = pageW - marginR;
+            double bottom = pageH - marginB;
 
             // 1. Cross/corner mark at origin (0,0) staying inside [0..pageW, 0..pageH]
             double crossLen = Math.Min(10.0, Math.Min(pageW, pageH) / 4.0);

@@ -213,6 +213,7 @@ namespace _3DWriter
                 $"Pen-up travel     : {_simResult.PenUpLengthMm.ToString("0.0", CultureInfo.InvariantCulture)} mm\r\n" +
                 $"Pen lift count    : {_simResult.PenLiftCount}\r\n" +
                 $"Pen down count    : {_simResult.PenDownCount}\r\n" +
+                $"Page pauses (M0)  : {_simResult.PagePauseCount}\r\n" +
                 $"Estimated time    : {(int)est.TotalMinutes:D2}:{est.Seconds:D2} ({_simResult.EstimatedTimeSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s)\r\n" +
                 $"Move segments     : {_simResult.Segments.Count}\r\n" +
                 $"X range (G-code)  : {_simResult.MinX.ToString("0.##", CultureInfo.InvariantCulture)} .. {_simResult.MaxX.ToString("0.##", CultureInfo.InvariantCulture)} mm\r\n" +

@@ -172,3 +172,15 @@
 ### Verification Results
 - `dotnet test 3DWriter.sln --no-restore -v minimal`: **39/39 Passed, 0 Warning(s), 0 Error(s)**.
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## gstack Code-Review & DevEx-Review Pass
+**Date:** 2026-12-19
+**Status:** Verified (`39/39` tests passed, NOT tested on physical hardware)
+
+### Findings Fixed
+1. **Asymmetric Margins on Calibration Page (`Core/GCodeGenerator.cs`, `Form1.cs`, `GCodeGeneratorTests.cs`)**: Added `MarginRightMm` and `MarginBottomMm` to `GCodeGenerationOptions` so the calibration rectangle matches all four configured margins (e.g., `A4 ruled notebook`) instead of reusing Left/Top.
+2. **Simulator `M0` Pause Display (`GCodeSimulatorForm.cs`)**: Displayed `Page pauses (M0)` in the simulator metrics panel.
+3. **Re-entrancy Removal (`Form1.cs`)**: Replaced `Application.DoEvents()` in `render_stuff` with `statusStrip1.Refresh()` so live-preview timer ticks cannot re-enter mid-render.
+4. **DevEx / Onboarding (`README.md`)**: Added a **Configuration Files** table documenting `machine_profile.json`, `app_settings.json`, and `presets/*.json` locations and `.bak` recovery.

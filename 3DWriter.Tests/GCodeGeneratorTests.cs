@@ -375,7 +375,20 @@ namespace _3DWriter.Tests
         public void GenerateCalibrationPage_DrawsOriginMarginsAndText_WithinPageBounds()
         {
             HersheyFont font = LoadCursiveFont();
-            GCodeGenerationOptions opts = CreateDefaultOptions();
+            var opts = new GCodeGenerationOptions
+            {
+                Profile = new MachineProfile(),
+                PageWidthMm = 210,
+                PageHeightMm = 297,
+                OffsetXMm = 25,
+                OffsetYMm = 24,
+                MarginRightMm = 15,
+                MarginBottomMm = 20,
+                FontScale = 0.2,
+                TravelSpeedMmPerSec = 100,
+                DrawSpeedMmPerSec = 45,
+                FontName = "cursive"
+            };
 
             GCodeGenerationResult result = GCodeGenerator.GenerateCalibrationPage(font, opts);
             Assert.True(result.Success, result.BoundsError?.ToString());
@@ -387,6 +400,7 @@ namespace _3DWriter.Tests
 
             Assert.True(sim.EndedWithProgramEnd);
             Assert.True(sim.PenDownLengthMm > 500); // includes margin rectangle + origin + text
+            Assert.Contains(sim.Segments, s => s.IsPenDown && Math.Abs(s.X2 - 195.0) < 0.01 && Math.Abs(s.Y2 - 277.0) < 0.01);
             Assert.All(sim.Segments, seg =>
             {
                 Assert.InRange(seg.X1, 0, opts.PageWidthMm);

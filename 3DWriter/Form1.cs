@@ -457,6 +457,8 @@ namespace _3DWriter
                 PageHeightMm = pageH,
                 OffsetXMm = marginL,
                 OffsetYMm = marginT,
+                MarginRightMm = marginR,
+                MarginBottomMm = marginB,
                 FontScale = pagePreset.FontScale,
                 LineSpacingUnits = lineGap,
                 LetterSpacingUnits = letterSpacing,
@@ -528,7 +530,7 @@ namespace _3DWriter
             btnSimulate.Enabled = false;
             btnCalibration.Enabled = false;
             toolStripStatusLabel3.Text = "Rendering... Please wait";
-            Application.DoEvents();
+            statusStrip1.Refresh();
 
             try
             {
