@@ -143,6 +143,7 @@ namespace _3DWriter.Core
 
                 bool hasX = false;
                 bool hasY = false;
+                bool hasZ = false;
                 double xVal = 0.0;
                 double yVal = 0.0;
                 bool isG92 = false;
@@ -165,6 +166,10 @@ namespace _3DWriter.Core
                                 motionMode = gCode;
                                 explicitG = gCode;
                             }
+                            else if (gCode == 2 || gCode == 3)
+                            {
+                                warnings.Add($"Line {lineNumber}: Arc command G{gCode} is not supported by linear plotter simulator.");
+                            }
                             else if (gCode == 4)
                             {
                                 isG4 = true;
@@ -172,6 +177,7 @@ namespace _3DWriter.Core
                             else if (gCode == 20)
                             {
                                 unitScale = 25.4;
+                                warnings.Add($"Line {lineNumber}: G20 (inches) detected; GRBL plotter expects G21 (mm).");
                             }
                             else if (gCode == 21)
                             {
@@ -184,6 +190,7 @@ namespace _3DWriter.Core
                             else if (gCode == 91)
                             {
                                 isAbsolute = false;
+                                warnings.Add($"Line {lineNumber}: G91 (relative mode) detected; verify origin behavior.");
                             }
                             else if (gCode == 92)
                             {
@@ -205,6 +212,10 @@ namespace _3DWriter.Core
                             {
                                 ended = true;
                             }
+                            else
+                            {
+                                warnings.Add($"Line {lineNumber}: Unrecognized M{mCode} command (does not match Pen Up/Down '{penUpCommand}' / '{penDownCommand}').");
+                            }
                             break;
 
                         case 'X':
@@ -217,6 +228,10 @@ namespace _3DWriter.Core
                             yVal = val * unitScale;
                             break;
 
+                        case 'Z':
+                            hasZ = true;
+                            break;
+
                         case 'F':
                             if (val > 0)
                                 lastFeed = val * unitScale;
@@ -226,6 +241,11 @@ namespace _3DWriter.Core
                             dwellSec = val;
                             break;
                     }
+                }
+
+                if (hasZ)
+                {
+                    warnings.Add($"Line {lineNumber}: Z-axis move detected; GRBL pen plotter uses servo commands instead of Z.");
                 }
 
                 if (isG4)
@@ -277,6 +297,11 @@ namespace _3DWriter.Core
                     minY = Math.Min(minY, curY);
                     maxY = Math.Max(maxY, curY);
                 }
+            }
+
+            if (!ended && segments.Count > 0)
+            {
+                warnings.Add("Missing M2/M30 program end command.");
             }
 
             return new GCodeSimulationResult

@@ -118,10 +118,16 @@ namespace _3DWriter.Core
                     foreach (TableRow row in tbl.Elements<TableRow>())
                     {
                         var cellTexts = row.Elements<TableCell>()
-                            .Select(c => string.Join(" ", c.Elements<Paragraph>().Select(ExtractParagraphText)).Trim())
+                            .Select(c => string.Join("\n", c.Elements<Paragraph>().Select(ExtractParagraphText))
+                                .Replace("\r\n", "\n")
+                                .Trim())
                             .ToList();
                         rows.Add(cellTexts);
-                        sb.AppendLine(string.Join(" | ", cellTexts));
+
+                        // Flatten newlines in the plain-text representation so each row occupies exactly 1 line,
+                        // keeping AnchorLineIndex aligned with multi-line cells and subsequent tables.
+                        var singleLineCells = cellTexts.Select(t => t.Replace('\n', ' '));
+                        sb.AppendLine(string.Join(" | ", singleLineCells));
                         lineIndex++;
                     }
 

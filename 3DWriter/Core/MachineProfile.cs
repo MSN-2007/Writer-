@@ -26,7 +26,7 @@ namespace _3DWriter.Core
         public double CollinearToleranceMm { get; set; } = 0.05;
 
         public static string DefaultFilePath =>
-            Path.Combine(AppContext.BaseDirectory, "machine_profile.json");
+            Path.Combine(SafeConfigStorage.WritableRoot, "machine_profile.json");
 
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -58,22 +58,15 @@ namespace _3DWriter.Core
         public static MachineProfile LoadOrCreateDefault(string? path = null)
         {
             string targetPath = path ?? DefaultFilePath;
-            try
+            MachineProfile? loaded = SafeConfigStorage.LoadJsonWithBackup<MachineProfile>(targetPath, JsonOptions, out bool recoveredFromBackup);
+            if (loaded != null)
             {
-                if (File.Exists(targetPath))
+                loaded.Normalize();
+                if (recoveredFromBackup)
                 {
-                    string json = File.ReadAllText(targetPath);
-                    MachineProfile? loaded = JsonSerializer.Deserialize<MachineProfile>(json, JsonOptions);
-                    if (loaded != null)
-                    {
-                        loaded.Normalize();
-                        return loaded;
-                    }
+                    loaded.Save(targetPath);
                 }
-            }
-            catch
-            {
-                // Fall back to safe defaults if JSON is malformed.
+                return loaded;
             }
 
             MachineProfile defaults = new MachineProfile();
@@ -101,13 +94,8 @@ namespace _3DWriter.Core
         {
             Normalize();
             string targetPath = path ?? DefaultFilePath;
-            string? dir = Path.GetDirectoryName(targetPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
             string json = JsonSerializer.Serialize(this, JsonOptions);
-            File.WriteAllText(targetPath, json);
+            SafeConfigStorage.AtomicWriteWithBackup(targetPath, json);
         }
     }
 }

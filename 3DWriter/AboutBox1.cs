@@ -17,7 +17,7 @@ namespace _3DWriter
             this.Text = String.Format("About {0}", AssemblyTitle);
             this.labelProductName.Text = AssemblyProduct;
             this.labelVersion.Text = String.Format("Version {0}", AssemblyVersion);
-            this.labelCopyright.Text = "Copyright: Apache License 2.0";  
+            this.labelCopyright.Text = "Upstream: Apache 2.0 | Fork: MIT (LICENSE)";
             //this.labelCompanyName.Text = AssemblyCompany;
             this.textBoxDescription.Text = "Fork of boy1dr/3DWriter adapted for GRBL pen-plotter handwriting machines.\r\n\r\nAbsolutely no warranty. Use at your own risk.\r\n\r\nMachine defaults are unverified placeholders. Always preview in the built-in G-code Simulator and run a Dry run before writing on paper.";
         }

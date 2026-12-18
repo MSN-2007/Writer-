@@ -27,6 +27,7 @@ namespace _3DWriter
             this.exitToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.settingsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.machineProfileToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.rememberTextToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.simulateGCodeToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.calibrationPageToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -199,7 +200,8 @@ namespace _3DWriter
             // settingsToolStripMenuItem
             // 
             this.settingsToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.machineProfileToolStripMenuItem});
+            this.machineProfileToolStripMenuItem,
+            this.rememberTextToolStripMenuItem});
             this.settingsToolStripMenuItem.Name = "settingsToolStripMenuItem";
             this.settingsToolStripMenuItem.Size = new System.Drawing.Size(61, 20);
             this.settingsToolStripMenuItem.Text = "&Settings";
@@ -207,9 +209,17 @@ namespace _3DWriter
             // machineProfileToolStripMenuItem
             // 
             this.machineProfileToolStripMenuItem.Name = "machineProfileToolStripMenuItem";
-            this.machineProfileToolStripMenuItem.Size = new System.Drawing.Size(165, 22);
+            this.machineProfileToolStripMenuItem.Size = new System.Drawing.Size(220, 22);
             this.machineProfileToolStripMenuItem.Text = "&Machine Profile...";
             this.machineProfileToolStripMenuItem.Click += new System.EventHandler(this.machineProfileToolStripMenuItem_Click);
+            // 
+            // rememberTextToolStripMenuItem
+            // 
+            this.rememberTextToolStripMenuItem.CheckOnClick = true;
+            this.rememberTextToolStripMenuItem.Name = "rememberTextToolStripMenuItem";
+            this.rememberTextToolStripMenuItem.Size = new System.Drawing.Size(220, 22);
+            this.rememberTextToolStripMenuItem.Text = "&Remember Input Text on Exit";
+            this.rememberTextToolStripMenuItem.CheckedChanged += new System.EventHandler(this.rememberTextToolStripMenuItem_CheckedChanged);
             // 
             // toolsToolStripMenuItem
             // 
@@ -1269,6 +1279,7 @@ namespace _3DWriter
         private System.Windows.Forms.ToolStripMenuItem exitToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem settingsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem machineProfileToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem rememberTextToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem toolsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem simulateGCodeToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem calibrationPageToolStripMenuItem;

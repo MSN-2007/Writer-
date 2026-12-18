@@ -16,6 +16,8 @@ namespace _3DWriter.Core
         public int OriginalPointCount { get; init; }
         public int SimplifiedPointCount { get; init; }
         public double EffectiveLinePitchMm { get; init; }
+        public BoundsCheckError? LayoutError { get; init; }
+        public bool HasError => LayoutError != null;
     }
 
     public static class TextLayoutEngine
@@ -55,12 +57,30 @@ namespace _3DWriter.Core
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (preset == null) throw new ArgumentNullException(nameof(preset));
 
+            if (preset.FontScale <= 0)
+            {
+                return new PagedLayoutResult
+                {
+                    LayoutError = new BoundsCheckError(0, 0, '\0', "Font Scale", 0, 0, "Font scale must be greater than 0.")
+                };
+            }
+
             double scale = preset.FontScale;
             double charHeight = font.Height * scale;
             double letterSpacingMm = preset.LetterSpacingUnits * scale;
             double linePitchMm = ComputeEffectiveLinePitchMm(font, preset);
 
-            double printableWidth = Math.Max(1.0, preset.PageWidthMm - preset.MarginLeftMm - preset.MarginRightMm);
+            double printableWidth = preset.PageWidthMm - preset.MarginLeftMm - preset.MarginRightMm;
+            double printableHeight = preset.PageHeightMm - preset.MarginTopMm - preset.MarginBottomMm;
+            if (printableWidth < 1.0 || printableHeight < 1.0)
+            {
+                return new PagedLayoutResult
+                {
+                    LayoutError = new BoundsCheckError(0, 0, '\0', "Page Margins", 0, 0,
+                        "Margins leave less than 1 mm of printable width or height.")
+                };
+            }
+
             double maxBaselineTopY = preset.PageHeightMm - preset.MarginBottomMm - charHeight;
 
             string normalized = (text ?? string.Empty).Replace("\r\n", "\n");
@@ -192,14 +212,19 @@ namespace _3DWriter.Core
                                 filteredCell = EquationParser.ReplaceWithMarker(filteredCell);
                             }
 
-                            var cellLines = WrapParagraphToWidth(
-                                filteredCell,
-                                pIdx + rIdx + 1,
-                                font,
-                                scale,
-                                letterSpacingMm,
-                                cellInnerWidth,
-                                preset.DrawEquations);
+                            var cellLines = new List<List<SourceChar>>();
+                            string[] cellParas = filteredCell.Replace("\r\n", "\n").Split('\n');
+                            foreach (string cp in cellParas)
+                            {
+                                cellLines.AddRange(WrapParagraphToWidth(
+                                    cp,
+                                    pIdx + rIdx + 1,
+                                    font,
+                                    scale,
+                                    letterSpacingMm,
+                                    cellInnerWidth,
+                                    preset.DrawEquations));
+                            }
 
                             wrappedCells.Add(cellLines);
                             if (cellLines.Count > maxCellLines)
@@ -207,6 +232,22 @@ namespace _3DWriter.Core
                         }
 
                         double rowHeight = Math.Max(linePitchMm + cellPadY, (maxCellLines * linePitchMm) + cellPadY);
+                        if (rowHeight > printableHeight + 1e-6)
+                        {
+                            return new PagedLayoutResult
+                            {
+                                EffectiveLinePitchMm = linePitchMm,
+                                LayoutError = new BoundsCheckError(
+                                    pIdx + rIdx + 1,
+                                    0,
+                                    '\0',
+                                    $"Table row {rIdx + 1}",
+                                    0,
+                                    rowHeight,
+                                    $"Table row {rIdx + 1} requires {GCodeGenerator.FormatNum(rowHeight)} mm height, which exceeds printable page height ({GCodeGenerator.FormatNum(printableHeight)} mm). Reduce font size, line pitch, or cell text.")
+                            };
+                        }
+
                         if (currentPageLines > 0 && cursorY + rowHeight > preset.PageHeightMm - preset.MarginBottomMm + 1e-6)
                         {
                             FlushPage();

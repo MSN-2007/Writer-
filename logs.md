@@ -116,3 +116,33 @@
 
 ### Remaining Risk
 - **No physical hardware testing yet:** `M3 S300`, `M3 S650`, `G4 P0.3`, `240 x 300 mm` limits, and axis directions remain unverified placeholders. Always run with **Dry run** enabled first.
+
+---
+
+## Pre-Hardware Hardening & Audit Fixes
+**Date:** 2026-12-19
+**Status:** Built & unit-tested — `35/35` tests passed (NOT tested on physical hardware)
+
+### Changes Implemented
+1. **Axis Inversion & Swap Bounds (`Core/GCodeGenerator.cs`, `GCodeGeneratorTests.cs`)**:
+   - Fixed `CheckBounds` and `GenerateFromPolylines` so `SwapXY` swaps machine limits (`240 x 300 mm`), and `InvertX` / `InvertY` validate negated machine coordinates against `[-MaxMachine, 0]` instead of `[0, MaxMachine]`.
+   - Added dedicated `InvertX`-only, `InvertY`-only, `SwapXY`-only (landscape pass + portrait reject), and combined axis tests.
+2. **Equation / Underscore Detection (`Core/EquationParser.cs`, `HardeningTests.cs`)**:
+   - Replaced naive underscore check with `IsEquationOperatorAt(...)` so plain-text snake_case identifiers (`my_file_name`, `MAX_VALUE`, `test_1`, `a_b_c`) are never misparsed as subscripts or replaced by `[EQ]`, while math subscripts (`x_1`, `x_i`, `a_(n+1)`) continue to work.
+3. **Imported Table Lifecycle & Multi-Line DOCX Anchors (`Form1.cs`, `Core/DocumentImporter.cs`, `Core/TextLayoutEngine.cs`)**:
+   - Cleared `_importedTables` on manual text edits, `Remove Skipped`, and `Reset defaults`.
+   - Flattened newlines in the plain-text preview line of DOCX tables while preserving `\n` inside `DocumentTable.Rows` cells so `AnchorLineIndex` stays exact for multi-line cells and multiple tables.
+4. **Validation, Tall-Table Errors, & Simulator Warnings (`Form1.cs`, `Core/TextLayoutEngine.cs`, `Core/GCodeSimulator.cs`)**:
+   - Added positive validation for `Font Scale` and effective line spacing (`> 0.5 mm`).
+   - Added explicit `LayoutError` when a table row exceeds printable page height.
+   - Added simulator warnings for unsupported commands (`G2`/`G3` arcs, `G20` inches, `G91` relative mode, `Z`-axis moves, unrecognized `M`-codes, and missing `M2`/`M30`).
+5. **Config Hardening & Privacy (`Core/SafeConfigStorage.cs`, `Core/MachineProfile.cs`, `Core/AppSettings.cs`, `Core/PagePreset.cs`, `Form1.cs`)**:
+   - Added `SafeConfigStorage` (portable next-to-exe root with `%LocalAppData%\3DWriter` fallback, atomic temp+replace writes, `.bak` backup recovery, and `.corrupt` preservation).
+   - Added overwrite confirmation for existing JSON presets and multi-page `.gcode` exports (`page1.gcode`, ...).
+   - Added `Settings > Remember Input Text on Exit` (default `false`) so imported/typed text is not silently persisted on disk.
+6. **Version, License, & Docs Reconciliation**:
+   - Aligned `AssemblyInfo.cs` and `version.txt` to `2.0.0.0`, updated `AboutBox1.cs` dual-license attribution (Apache 2.0 upstream + MIT fork), and kept the "no physical hardware testing" warning intact across docs and UI.
+
+### Verification Results
+- `dotnet test 3DWriter.sln --no-restore -v minimal`: **0 Warning(s), 0 Error(s), 35/35 Passed**.
+- **Hardware Status:** Not verified on physical plotter hardware.

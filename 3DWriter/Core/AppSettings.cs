@@ -28,11 +28,12 @@ namespace _3DWriter.Core
         public bool SimpleFontsOnly { get; set; } = false;
         public int PreviewMultiplier { get; set; } = 2;
         public bool DryRun { get; set; } = true;
+        public bool RememberInputText { get; set; } = false;
         public string InputText { get; set; } = "Welcome to 3DWriter!";
         public bool UnverifiedWarningShown { get; set; } = false;
 
         public static string DefaultFilePath =>
-            Path.Combine(AppContext.BaseDirectory, "app_settings.json");
+            Path.Combine(SafeConfigStorage.WritableRoot, "app_settings.json");
 
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
         {
@@ -43,22 +44,19 @@ namespace _3DWriter.Core
         public static AppSettings LoadOrCreateDefault(MachineProfile profile, string? path = null)
         {
             string targetPath = path ?? DefaultFilePath;
-            try
+            AppSettings? loaded = SafeConfigStorage.LoadJsonWithBackup<AppSettings>(targetPath, JsonOptions, out bool recoveredFromBackup);
+            if (loaded != null)
             {
-                if (File.Exists(targetPath))
+                loaded.Normalize(profile);
+                if (!loaded.RememberInputText)
                 {
-                    string json = File.ReadAllText(targetPath);
-                    AppSettings? loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-                    if (loaded != null)
-                    {
-                        loaded.Normalize(profile);
-                        return loaded;
-                    }
+                    loaded.InputText = "Welcome to 3DWriter!";
                 }
-            }
-            catch
-            {
-                // Fall back to defaults.
+                if (recoveredFromBackup)
+                {
+                    loaded.Save(targetPath);
+                }
+                return loaded;
             }
 
             AppSettings defaults = new AppSettings
@@ -95,13 +93,37 @@ namespace _3DWriter.Core
         public void Save(string? path = null)
         {
             string targetPath = path ?? DefaultFilePath;
-            string? dir = Path.GetDirectoryName(targetPath);
-            if (!string.IsNullOrEmpty(dir))
+            AppSettings toPersist = new AppSettings
             {
-                Directory.CreateDirectory(dir);
-            }
-            string json = JsonSerializer.Serialize(this, JsonOptions);
-            File.WriteAllText(targetPath, json);
+                DefaultFont = DefaultFont,
+                LastPresetName = LastPresetName,
+                PageWidthMm = PageWidthMm,
+                PageHeightMm = PageHeightMm,
+                OffsetXMm = OffsetXMm,
+                OffsetYMm = OffsetYMm,
+                MarginRightMm = MarginRightMm,
+                MarginBottomMm = MarginBottomMm,
+                TravelSpeedMmPerSec = TravelSpeedMmPerSec,
+                DrawSpeedMmPerSec = DrawSpeedMmPerSec,
+                FontScale = FontScale,
+                LineSpacingUnits = LineSpacingUnits,
+                RuledLinePitchMm = RuledLinePitchMm,
+                LetterSpacingUnits = LetterSpacingUnits,
+                HandwritingVariationPercent = HandwritingVariationPercent,
+                VariationSeed = VariationSeed,
+                SingleFileWithM0 = SingleFileWithM0,
+                DrawTables = DrawTables,
+                DrawEquations = DrawEquations,
+                SimpleFontsOnly = SimpleFontsOnly,
+                PreviewMultiplier = PreviewMultiplier,
+                DryRun = DryRun,
+                RememberInputText = RememberInputText,
+                InputText = RememberInputText ? InputText : string.Empty,
+                UnverifiedWarningShown = UnverifiedWarningShown
+            };
+
+            string json = JsonSerializer.Serialize(toPersist, JsonOptions);
+            SafeConfigStorage.AtomicWriteWithBackup(targetPath, json);
         }
     }
 }

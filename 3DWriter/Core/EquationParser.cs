@@ -51,6 +51,54 @@ namespace _3DWriter.Core
             ['ᵤ'] = 'u', ['ᵥ'] = 'v', ['ₓ'] = 'x', ['ₙ'] = 'n'
         };
 
+        public static bool IsEquationOperatorAt(string line, int index)
+        {
+            if (string.IsNullOrEmpty(line) || index <= 0 || index + 1 >= line.Length)
+                return false;
+
+            char op = line[index];
+            char prev = line[index - 1];
+            char next = line[index + 1];
+
+            if (char.IsWhiteSpace(prev) || char.IsWhiteSpace(next))
+                return false;
+
+            if (op == '^')
+                return true;
+
+            if (op != '_')
+                return false;
+
+            // Distinguish math subscripts (x_1, x_i, x_(n+1), H_2O) from snake_case identifiers (my_file_name, MAX_VALUE, test_1)
+            bool validLeft = prev == ')' ||
+                             (char.IsLetter(prev) && (index - 2 < 0 || (!char.IsLetter(line[index - 2]) && line[index - 2] != '_')));
+            if (!validLeft)
+                return false;
+
+            if (next == '(')
+                return true;
+
+            if (char.IsDigit(next))
+            {
+                int k = index + 1;
+                while (k < line.Length && char.IsDigit(line[k]))
+                    k++;
+                return k >= line.Length || line[k] != '_';
+            }
+
+            if (char.IsLetter(next))
+            {
+                // Single-letter subscript like x_i or v_x (must not continue into a multi-letter word or another underscore)
+                if (index + 2 >= line.Length)
+                    return true;
+
+                char after = line[index + 2];
+                return !char.IsLetterOrDigit(after) && after != '_';
+            }
+
+            return false;
+        }
+
         public static bool ContainsEquationSyntax(string line)
         {
             if (string.IsNullOrEmpty(line))
@@ -62,11 +110,8 @@ namespace _3DWriter.Core
                 if (UnicodeSuperscripts.ContainsKey(c) || UnicodeSubscripts.ContainsKey(c))
                     return true;
 
-                if ((c == '^' || c == '_') && i > 0 && i + 1 < line.Length &&
-                    !char.IsWhiteSpace(line[i - 1]) && !char.IsWhiteSpace(line[i + 1]))
-                {
+                if (IsEquationOperatorAt(line, i))
                     return true;
-                }
             }
 
             return false;
@@ -112,8 +157,7 @@ namespace _3DWriter.Core
                     continue;
                 }
 
-                if ((c == '^' || c == '_') && i > 0 && i + 1 < line.Length &&
-                    !char.IsWhiteSpace(line[i - 1]) && !char.IsWhiteSpace(line[i + 1]))
+                if (IsEquationOperatorAt(line, i))
                 {
                     ScriptMode mode = c == '^' ? ScriptMode.Superscript : ScriptMode.Subscript;
                     i++; // skip '^' or '_'

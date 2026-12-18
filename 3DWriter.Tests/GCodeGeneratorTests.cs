@@ -230,12 +230,18 @@ namespace _3DWriter.Tests
                 new[] { new PlotPoint(10, 25), new PlotPoint(30, 45) },
                 1, 1, 'X', "Test stroke");
 
-            GCodeGenerationOptions opts = CreateDefaultOptions(p =>
+            var profile = new MachineProfile
             {
-                p.InvertX = true;
-                p.InvertY = true;
-                p.SwapXY = true;
-            });
+                InvertX = true,
+                InvertY = true,
+                SwapXY = true
+            };
+            var opts = new GCodeGenerationOptions
+            {
+                Profile = profile,
+                PageWidthMm = 200,
+                PageHeightMm = 200
+            };
 
             GCodeGenerationResult result = GCodeGenerator.GenerateFromPolylines(new[] { poly }, opts);
             Assert.True(result.Success, result.BoundsError?.ToString());
@@ -244,6 +250,82 @@ namespace _3DWriter.Tests
             // (30, 45) -> invert (-30, -45) -> swap (-45, -30)
             Assert.Contains("G0 X-25 Y-10", result.GCode);
             Assert.Contains("G1 X-45 Y-30", result.GCode);
+        }
+
+        [Fact]
+        public void GenerateFromPolylines_InvertXOnly_NegatesXAndChecksBounds()
+        {
+            var poly = new PlotPolyline(
+                new[] { new PlotPoint(10, 25), new PlotPoint(30, 45) },
+                1, 1, 'X', "Test stroke");
+
+            GCodeGenerationOptions opts = CreateDefaultOptions(p => p.InvertX = true);
+            GCodeGenerationResult result = GCodeGenerator.GenerateFromPolylines(new[] { poly }, opts);
+
+            Assert.True(result.Success, result.BoundsError?.ToString());
+            Assert.Contains("G0 X-10 Y25", result.GCode);
+            Assert.Contains("G1 X-30 Y45", result.GCode);
+
+            GCodeSimulationResult sim = GCodeSimulator.Simulate(result.GCode, opts.Profile.PenUpCommand, opts.Profile.PenDownCommand);
+            Assert.InRange(sim.MinX, -opts.Profile.MaxMachineWidthMm, 0.0);
+            Assert.InRange(sim.MaxX, -opts.Profile.MaxMachineWidthMm, 0.0);
+            Assert.InRange(sim.MinY, 0.0, opts.Profile.MaxMachineDepthMm);
+            Assert.InRange(sim.MaxY, 0.0, opts.Profile.MaxMachineDepthMm);
+        }
+
+        [Fact]
+        public void GenerateFromPolylines_InvertYOnly_NegatesYAndChecksBounds()
+        {
+            var poly = new PlotPolyline(
+                new[] { new PlotPoint(10, 25), new PlotPoint(30, 45) },
+                1, 1, 'X', "Test stroke");
+
+            GCodeGenerationOptions opts = CreateDefaultOptions(p => p.InvertY = true);
+            GCodeGenerationResult result = GCodeGenerator.GenerateFromPolylines(new[] { poly }, opts);
+
+            Assert.True(result.Success, result.BoundsError?.ToString());
+            Assert.Contains("G0 X10 Y-25", result.GCode);
+            Assert.Contains("G1 X30 Y-45", result.GCode);
+
+            GCodeSimulationResult sim = GCodeSimulator.Simulate(result.GCode, opts.Profile.PenUpCommand, opts.Profile.PenDownCommand);
+            Assert.InRange(sim.MinX, 0.0, opts.Profile.MaxMachineWidthMm);
+            Assert.InRange(sim.MaxX, 0.0, opts.Profile.MaxMachineWidthMm);
+            Assert.InRange(sim.MinY, -opts.Profile.MaxMachineDepthMm, 0.0);
+            Assert.InRange(sim.MaxY, -opts.Profile.MaxMachineDepthMm, 0.0);
+        }
+
+        [Fact]
+        public void GenerateFromPolylines_SwapXYOnly_SwapsCoordinatesAndEnforcesSwappedMachineBounds()
+        {
+            var poly = new PlotPolyline(
+                new[] { new PlotPoint(10, 25), new PlotPoint(30, 45) },
+                1, 1, 'X', "Test stroke");
+
+            // Landscape 297x210 fits on 240x300 when swapped (210 <= 240, 297 <= 300)
+            var landscapeOpts = new GCodeGenerationOptions
+            {
+                Profile = new MachineProfile { SwapXY = true },
+                PageWidthMm = 297,
+                PageHeightMm = 210
+            };
+
+            GCodeGenerationResult landscapeRes = GCodeGenerator.GenerateFromPolylines(new[] { poly }, landscapeOpts);
+            Assert.True(landscapeRes.Success, landscapeRes.BoundsError?.ToString());
+            Assert.Contains("G0 X25 Y10", landscapeRes.GCode);
+            Assert.Contains("G1 X45 Y30", landscapeRes.GCode);
+
+            // Portrait 210x297 exceeds 240mm machine width when swapped (297 > 240)
+            var portraitOpts = new GCodeGenerationOptions
+            {
+                Profile = new MachineProfile { SwapXY = true },
+                PageWidthMm = 210,
+                PageHeightMm = 297
+            };
+
+            GCodeGenerationResult portraitRes = GCodeGenerator.GenerateFromPolylines(new[] { poly }, portraitOpts);
+            Assert.False(portraitRes.Success);
+            Assert.NotNull(portraitRes.BoundsError);
+            Assert.Contains("Swap X/Y", portraitRes.BoundsError!.Reason);
         }
 
         [Fact]

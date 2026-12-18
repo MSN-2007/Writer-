@@ -70,6 +70,7 @@ namespace _3DWriter
             _appSettings = AppSettings.LoadOrCreateDefault(_machineProfile);
             PagePresetStore.EnsureDefaultPresets();
 
+            _importedTables = Array.Empty<DocumentTable>();
             LoadSettingsToUi();
             RefreshPresetList(_appSettings.LastPresetName);
             LoadFonts(toolStripButton2.Checked);
@@ -273,6 +274,7 @@ namespace _3DWriter
                 chkDrawTables.Checked = _appSettings.DrawTables;
                 chkDrawEquations.Checked = _appSettings.DrawEquations;
                 dryrun.Checked = _appSettings.DryRun;
+                rememberTextToolStripMenuItem.Checked = _appSettings.RememberInputText;
 
                 toolStripButton2.Checked = _appSettings.SimpleFontsOnly;
                 toolStripButton2.Text = toolStripButton2.Checked ? "Simple Fonts" : "All fonts";
@@ -339,6 +341,7 @@ namespace _3DWriter
             _appSettings.DefaultFont = FontComboBox.Text;
             _appSettings.SimpleFontsOnly = toolStripButton2.Checked;
             _appSettings.DryRun = dryrun.Checked;
+            _appSettings.RememberInputText = rememberTextToolStripMenuItem.Checked;
             if (cboPreset.SelectedItem is string presetName)
                 _appSettings.LastPresetName = presetName;
 
@@ -370,10 +373,19 @@ namespace _3DWriter
                 !TryParseNonNegative(penwait.Text, "Pen Wait", out double waitSec) ||
                 !TryParsePositive(tspeed.Text, "Travel Speed", out double travelSec) ||
                 !TryParsePositive(dspeed.Text, "Draw Speed", out double drawSec) ||
+                !TryParsePositive(fontscale_value.Text, "Font Scale", out double fontScale) ||
                 !TryParseAny(lspacing.Text, "Line Gap", out double lineGap) ||
                 !TryParseNonNegative(ruledPitch.Text, "Ruled Pitch", out double pitchMm) ||
                 !TryParseAny(letspacing.Text, "Letter Spacing", out double letterSpacing))
             {
+                pagePreset = null;
+                options = null;
+                return false;
+            }
+
+            if (pitchMm == 0 && _currentFont != null && (_currentFont.Height * fontScale + lineGap) <= 0.5)
+            {
+                MessageBox.Show("Effective line spacing (Font Height + Line Gap) must be greater than 0.5 mm.", "Invalid Spacing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 pagePreset = null;
                 options = null;
                 return false;
@@ -412,7 +424,7 @@ namespace _3DWriter
                 MarginTopMm = marginT,
                 MarginBottomMm = marginB,
                 FontName = FontComboBox.Text,
-                FontScale = ParseDouble(fontscale_value.Text, 0.2),
+                FontScale = fontScale,
                 LineSpacingMm = lineGap,
                 RuledLinePitchMm = pitchMm,
                 LetterSpacingUnits = letterSpacing,
@@ -547,6 +559,15 @@ namespace _3DWriter
                     _machineProfile.CollinearToleranceMm,
                     _importedTables);
 
+                if (_currentLayout.HasError)
+                {
+                    _lastGeneratedGCode = string.Empty;
+                    _lastMultiPageResult = null;
+                    toolStripStatusLabel3.Text = "Layout error!";
+                    MessageBox.Show(_currentLayout.LayoutError!.Reason, "Layout Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
                 if (_currentPageIndex >= _currentLayout.Pages.Count)
                     _currentPageIndex = Math.Max(0, _currentLayout.Pages.Count - 1);
 
@@ -625,13 +646,36 @@ namespace _3DWriter
 
             string dir = Path.GetDirectoryName(save.FileName) ?? AppContext.BaseDirectory;
             string baseName = Path.GetFileNameWithoutExtension(save.FileName);
-            List<string> savedFiles = new List<string>(count);
+            List<string> pagePaths = new List<string>(count);
+            List<string> existingConflicts = new List<string>();
 
             foreach (PageGCodeOutput page in multiResult.PageOutputs)
             {
                 string pagePath = Path.Combine(dir, $"{baseName}{page.PageNumber}.gcode");
-                File.WriteAllText(pagePath, page.GCode);
-                savedFiles.Add(Path.GetFileName(pagePath));
+                pagePaths.Add(pagePath);
+                if (File.Exists(pagePath))
+                {
+                    existingConflicts.Add(Path.GetFileName(pagePath));
+                }
+            }
+
+            if (existingConflicts.Count > 0)
+            {
+                DialogResult overwriteChoice = MessageBox.Show(
+                    $"The following page file(s) already exist in {dir}:\n{string.Join(", ", existingConflicts)}\n\nOverwrite them?",
+                    "Confirm Overwrite",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+
+                if (overwriteChoice != DialogResult.Yes)
+                    return;
+            }
+
+            List<string> savedFiles = new List<string>(count);
+            for (int i = 0; i < multiResult.PageOutputs.Count; i++)
+            {
+                File.WriteAllText(pagePaths[i], multiResult.PageOutputs[i].GCode);
+                savedFiles.Add(Path.GetFileName(pagePaths[i]));
             }
 
             MessageBox.Show(
@@ -654,6 +698,12 @@ namespace _3DWriter
         {
             if (_suppressUiSync || _applyingHighlight || _currentFont == null)
                 return;
+
+            if (ReferenceEquals(sender, tb_input) && _importedTables.Count > 0)
+            {
+                // Manual edits invalidate line-indexed DOCX table anchors
+                _importedTables = Array.Empty<DocumentTable>();
+            }
 
             ScheduleLivePreview();
         }
@@ -728,14 +778,25 @@ namespace _3DWriter
                     tolSnapshot,
                     tablesSnapshot);
 
-                int targetIdx = Math.Clamp(pageIdxSnapshot, 0, Math.Max(0, layout.Pages.Count - 1));
-                Bitmap bmp = RenderPreviewBitmapOffscreen(
-                    layout.Pages[targetIdx].Polylines,
-                    presetSnapshot,
-                    fontSnapshot,
-                    magSnapshot,
-                    bmpW,
-                    bmpH);
+                int targetIdx = 0;
+                Bitmap bmp;
+                if (layout.HasError)
+                {
+                    bmp = new Bitmap(bmpW, bmpH);
+                    using Graphics g = Graphics.FromImage(bmp);
+                    g.Clear(Color.White);
+                }
+                else
+                {
+                    targetIdx = Math.Clamp(pageIdxSnapshot, 0, Math.Max(0, layout.Pages.Count - 1));
+                    bmp = RenderPreviewBitmapOffscreen(
+                        layout.Pages[targetIdx].Polylines,
+                        presetSnapshot,
+                        fontSnapshot,
+                        magSnapshot,
+                        bmpW,
+                        bmpH);
+                }
 
                 return (layout, targetIdx, bmp);
             });
@@ -754,6 +815,12 @@ namespace _3DWriter
             Image oldImage = pb_preview.Image;
             pb_preview.Image = bgResult.bmp;
             oldImage?.Dispose();
+
+            if (_currentLayout.HasError)
+            {
+                toolStripStatusLabel3.Text = _currentLayout.LayoutError!.Reason;
+                return;
+            }
 
             toolStripStatusLabel3.Text =
                 $"Pages: {_currentLayout.Pages.Count} | Points: {_currentLayout.OriginalPointCount} -> {_currentLayout.SimplifiedPointCount}";
@@ -907,6 +974,7 @@ namespace _3DWriter
 
             CharacterFilterResult filterResult = CharacterFilter.Filter(tb_input.Text, _currentFont);
             tb_input.Text = filterResult.FilteredText;
+            _importedTables = Array.Empty<DocumentTable>();
             _hadSkipHighlights = false;
             lblSkippedReport.Text = string.Empty;
             btnRemoveSkipped.Visible = false;
@@ -955,7 +1023,20 @@ namespace _3DWriter
             if (string.IsNullOrWhiteSpace(newName))
                 return;
 
-            preset.PresetName = newName.Trim();
+            string trimmedName = newName.Trim();
+            if (PagePresetStore.LoadPreset(trimmedName) != null)
+            {
+                DialogResult overwrite = MessageBox.Show(
+                    $"Preset '{trimmedName}' already exists. Overwrite it?",
+                    "Confirm Overwrite",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+
+                if (overwrite != DialogResult.Yes)
+                    return;
+            }
+
+            preset.PresetName = trimmedName;
             PagePresetStore.SavePreset(preset);
             _appSettings.LastPresetName = preset.PresetName;
             RefreshPresetList(preset.PresetName);
@@ -1249,6 +1330,7 @@ namespace _3DWriter
                 UnverifiedWarningShown = _appSettings.UnverifiedWarningShown
             };
 
+            _importedTables = Array.Empty<DocumentTable>();
             LoadSettingsToUi();
             LoadFonts(toolStripButton2.Checked);
             load_font(_appSettings.DefaultFont);
@@ -1260,6 +1342,14 @@ namespace _3DWriter
         private void preview_mag1_Click(object sender, EventArgs e) { update_bed_size(); ScheduleLivePreview(); }
         private void preview_mag2_Click(object sender, EventArgs e) { update_bed_size(); ScheduleLivePreview(); }
         private void preview_mag4_Click(object sender, EventArgs e) { update_bed_size(); ScheduleLivePreview(); }
+
+        private void rememberTextToolStripMenuItem_CheckedChanged(object sender, EventArgs e)
+        {
+            if (!_suppressUiSync)
+            {
+                _appSettings.RememberInputText = rememberTextToolStripMenuItem.Checked;
+            }
+        }
 
         private void editorToolStripMenuItem_Click(object sender, EventArgs e)
         {

@@ -11,8 +11,9 @@ All 5 planned phases are implemented and verified by automated unit tests (25/25
 - `3DWriter/3DWriter.csproj`: `.NET 8.0` Windows Forms app (`net8.0-windows`, `SupportedOSPlatformVersion=7.0`).
   - Dependencies: `DocumentFormat.OpenXml` (`3.1.1`), `PdfPig` (`0.1.16`).
 - `3DWriter/Core/`: Pure, UI-independent plotting and document engine:
-  - `MachineProfile.cs` — `machine_profile.json` persistence next to exe (`240 x 300 mm` default max area, `210 x 297 mm` A4 default, `M3 S300` / `M3 S650` unverified placeholder pen commands, `G4 P0.3` dwell, `InvertX` / `InvertY` / `SwapXY`, speeds, collinear tolerance).
-  - `AppSettings.cs` — `app_settings.json` persistence next to exe (last preset/font/scale/margins/speeds, variation slider/seed, `DrawTables`, `DrawEquations`, `SingleFileWithM0`, `DryRun`, `UnverifiedWarningShown`).
+  - `SafeConfigStorage.cs` — Resolves writable storage root (next to exe when writable, falling back to `%LocalAppData%\3DWriter`), performs atomic temp+replace writes with `.bak` backups, and preserves `.corrupt` files on malformed JSON recovery.
+  - `MachineProfile.cs` — `machine_profile.json` persistence (`240 x 300 mm` default max area, `210 x 297 mm` A4 default, `M3 S300` / `M3 S650` unverified placeholder pen commands, `G4 P0.3` dwell, `InvertX` / `InvertY` / `SwapXY`, speeds, collinear tolerance).
+  - `AppSettings.cs` — `app_settings.json` persistence (last preset/font/scale/margins/speeds, variation slider/seed, `DrawTables`, `DrawEquations`, `SingleFileWithM0`, `DryRun`, `RememberInputText` defaulting to `false` for privacy, `UnverifiedWarningShown`).
   - `PagePreset.cs` — Named JSON page presets under `presets/` (`Default A4`, `A4 ruled notebook`, etc.), separate from `machine_profile.json`.
   - `HersheyFont.cs` — `CultureInfo.InvariantCulture` loader for `.cmf` fonts under `3DWriter/fonts/` and segment-to-polyline chaining. **Never modify files under `3DWriter/fonts/`.**
   - `StrokeSimplifier.cs` — Ramer-Douglas-Peucker collinear point merging to cut tiny `G1` moves.
@@ -28,11 +29,12 @@ All 5 planned phases are implemented and verified by automated unit tests (25/25
   - `MachineProfileForm.cs` — Modal editor for `machine_profile.json`.
   - `GCodeSimulatorForm.cs` — Interactive visual G-code simulator with scrubber and metrics panel.
   - `AboutBox1.cs` — Fork notice and safety disclaimer.
-- `3DWriter.Tests/`: xUnit test suite (`25` tests):
-  - `GCodeGeneratorTests.cs` — Header/footer, pen commands & dwell, dry run, `mm/s -> mm/min`, `de-DE` dot decimal invariance, bounds errors (line/char), axis invert/swap, collinear merging, calibration page.
+- `3DWriter.Tests/`: xUnit test suite (`35` tests):
+  - `GCodeGeneratorTests.cs` — Header/footer, pen commands & dwell, dry run, `mm/s -> mm/min`, `de-DE` dot decimal invariance, bounds errors (line/char), `InvertX`-only / `InvertY`-only / `SwapXY`-only / combined axis transforms & bounds, collinear merging, calibration page.
   - `GCodeSimulatorAndProfileTests.cs` — Full round-trip simulator bounds verification, exact length/lift/dwell timing math, `MachineProfile` JSON round-trip.
   - `Phase2And3Tests.cs` — Word-wrap & pagination, ruled line pitch, deterministic seeded variation, multi-page `M0` G-code, preset JSON CRUD, character filter counts/categories, `.txt`/`.docx`/missing-file import.
   - `Phase4And5Tests.cs` — Equation superscripts/subscripts & Greek filtering, Unicode scripts, `[EQ]` marker fallback, raised superscript geometry, DOCX table grid/cell rendering & Greek filtering.
+  - `HardeningTests.cs` — Plain-text underscore preservation, valid math subscripts, multi-line DOCX cell anchor accuracy across multiple tables, tall-table layout error, simulator unsupported-feature warnings, `.bak` backup recovery, and `AppSettings` privacy default.
 
 ## Build & Verification Commands
 ```powershell

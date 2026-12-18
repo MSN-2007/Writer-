@@ -209,6 +209,17 @@ namespace _3DWriter.Core
             if (layout == null) throw new ArgumentNullException(nameof(layout));
             if (options == null) throw new ArgumentNullException(nameof(options));
 
+            if (layout.LayoutError != null)
+            {
+                return new MultiPageGCodeResult
+                {
+                    Success = false,
+                    BoundsError = layout.LayoutError,
+                    OriginalPointCount = layout.OriginalPointCount,
+                    SimplifiedPointCount = layout.SimplifiedPointCount
+                };
+            }
+
             List<PageGCodeOutput> pageOutputs = new List<PageGCodeOutput>(layout.Pages.Count);
 
             foreach (PageLayout page in layout.Pages)
@@ -324,9 +335,11 @@ namespace _3DWriter.Core
                 };
             }
 
-            if (!profile.SwapXY &&
-                (options.PageWidthMm > profile.MaxMachineWidthMm + BoundsEpsilon ||
-                 options.PageHeightMm > profile.MaxMachineDepthMm + BoundsEpsilon))
+            double effectiveMaxW = profile.SwapXY ? profile.MaxMachineDepthMm : profile.MaxMachineWidthMm;
+            double effectiveMaxH = profile.SwapXY ? profile.MaxMachineWidthMm : profile.MaxMachineDepthMm;
+
+            if (options.PageWidthMm > effectiveMaxW + BoundsEpsilon ||
+                options.PageHeightMm > effectiveMaxH + BoundsEpsilon)
             {
                 return new GCodeGenerationResult
                 {
@@ -335,7 +348,7 @@ namespace _3DWriter.Core
                     BoundsError = new BoundsCheckError(
                         0, 0, '\0', "Page size",
                         options.PageWidthMm, options.PageHeightMm,
-                        $"Page size ({FormatNum(options.PageWidthMm)} x {FormatNum(options.PageHeightMm)} mm) exceeds machine area ({FormatNum(profile.MaxMachineWidthMm)} x {FormatNum(profile.MaxMachineDepthMm)} mm).")
+                        $"Page size ({FormatNum(options.PageWidthMm)} x {FormatNum(options.PageHeightMm)} mm) exceeds machine area ({FormatNum(profile.MaxMachineWidthMm)} x {FormatNum(profile.MaxMachineDepthMm)} mm{(profile.SwapXY ? " with Swap X/Y" : "")}).")
                 };
             }
 
@@ -492,11 +505,17 @@ namespace _3DWriter.Core
                             $"Coordinate ({FormatNum(pt.X)}, {FormatNum(pt.Y)}) mm is outside page area (0..{FormatNum(pageW)} x 0..{FormatNum(pageH)} mm).");
                     }
 
-                    double machineX = profile.SwapXY ? pt.Y : pt.X;
-                    double machineY = profile.SwapXY ? pt.X : pt.Y;
+                    PlotPoint machinePt = MapToMachine(pt, profile);
+                    bool machineXInverted = profile.SwapXY ? profile.InvertY : profile.InvertX;
+                    bool machineYInverted = profile.SwapXY ? profile.InvertX : profile.InvertY;
 
-                    if (machineX < -BoundsEpsilon || machineX > profile.MaxMachineWidthMm + BoundsEpsilon ||
-                        machineY < -BoundsEpsilon || machineY > profile.MaxMachineDepthMm + BoundsEpsilon)
+                    double minMX = machineXInverted ? -profile.MaxMachineWidthMm : 0.0;
+                    double maxMX = machineXInverted ? 0.0 : profile.MaxMachineWidthMm;
+                    double minMY = machineYInverted ? -profile.MaxMachineDepthMm : 0.0;
+                    double maxMY = machineYInverted ? 0.0 : profile.MaxMachineDepthMm;
+
+                    if (machinePt.X < minMX - BoundsEpsilon || machinePt.X > maxMX + BoundsEpsilon ||
+                        machinePt.Y < minMY - BoundsEpsilon || machinePt.Y > maxMY + BoundsEpsilon)
                     {
                         return new BoundsCheckError(
                             poly.SourceLineNumber,
@@ -505,7 +524,7 @@ namespace _3DWriter.Core
                             poly.SourceLabel,
                             pt.X,
                             pt.Y,
-                            $"Machine coordinate ({FormatNum(machineX)}, {FormatNum(machineY)}) mm exceeds machine area (0..{FormatNum(profile.MaxMachineWidthMm)} x 0..{FormatNum(profile.MaxMachineDepthMm)} mm).");
+                            $"Machine coordinate ({FormatNum(machinePt.X)}, {FormatNum(machinePt.Y)}) mm exceeds machine area ({FormatNum(minMX)}..{FormatNum(maxMX)} x {FormatNum(minMY)}..{FormatNum(maxMY)} mm).");
                     }
                 }
             }

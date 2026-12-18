@@ -79,7 +79,7 @@ namespace _3DWriter.Core
         };
 
         public static string DefaultPresetsDir =>
-            Path.Combine(AppContext.BaseDirectory, "presets");
+            Path.Combine(SafeConfigStorage.WritableRoot, "presets");
 
         public static void EnsureDefaultPresets(string? presetsDir = null)
         {
@@ -186,7 +186,7 @@ namespace _3DWriter.Core
 
             string path = GetPresetPath(preset.PresetName, dir);
             string json = JsonSerializer.Serialize(preset, JsonOptions);
-            File.WriteAllText(path, json);
+            SafeConfigStorage.AtomicWriteWithBackup(path, json);
         }
 
         public static bool DeletePreset(string presetName, string? presetsDir = null)
@@ -217,16 +217,9 @@ namespace _3DWriter.Core
 
         private static PagePreset? TryReadPreset(string path)
         {
-            try
-            {
-                PagePreset? loaded = JsonSerializer.Deserialize<PagePreset>(File.ReadAllText(path), JsonOptions);
-                loaded?.Normalize();
-                return loaded;
-            }
-            catch
-            {
-                return null;
-            }
+            PagePreset? loaded = SafeConfigStorage.LoadJsonWithBackup<PagePreset>(path, JsonOptions, out _);
+            loaded?.Normalize();
+            return loaded;
         }
     }
 }

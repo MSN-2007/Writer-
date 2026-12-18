@@ -10,7 +10,7 @@ A clean `.NET 8.0` WinForms fork of [boy1dr/3DWriter](https://github.com/boy1dr/
 
 ### 1. GRBL G-Code Generation & Machine Profile
 - **.NET 8 WinForms** retaining the original 3-column layout, with legacy .NET Framework 4.5.2 / ClickOnce artifacts removed.
-- **Machine Profile (`machine_profile.json`)**: Stored next to the executable. Editable fields for max machine area (`240 x 300 mm`), default paper size (`A4: 210 x 297 mm`), Pen Up / Pen Down commands, dwell wait (`G4 P<seconds>`, default `0.3`), axis mapping (`Invert X`, `Invert Y`, `Swap X/Y`), default speeds, and collinear merge tolerance.
+- **Storage, Backup, & Privacy**: Settings (`machine_profile.json`, `app_settings.json`, `presets/`) live next to the executable (falling back to `%LocalAppData%\3DWriter` if the app folder is read-only), use atomic writes with `.bak` recovery, and do **not** persist typed/imported document text on disk unless `Settings > Remember Input Text on Exit` is enabled.
 - **GRBL-Only Output**:
   - Top-left paper origin (`G92 X0 Y0`), writing top-left to bottom-right
   - Header: `G21`, `G90`, `G92 X0 Y0`, initial pen up + dwell
@@ -62,7 +62,8 @@ dotnet run --project 3DWriter\3DWriter.csproj
 
 ---
 
-## License & Credits
-- Upstream project: [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) (Chris Mitchell, Apache 2.0 License)
-- Hershey fonts: Dr. A. V. Hershey / James Hurt / Jari Komppa (see headers in `3DWriter/fonts/*.h`)
-- Fork repository license: see [LICENSE](LICENSE)
+## Version & License
+- **Version:** `2.0.0.0` (`.NET 8.0` GRBL Pen-Plotter Fork)
+- **Upstream project:** [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) (Chris Mitchell, Apache 2.0 License)
+- **Hershey fonts:** Dr. A. V. Hershey / James Hurt / Jari Komppa (see headers in `3DWriter/fonts/*.h`)
+- **Fork additions:** MIT License — see [LICENSE](LICENSE)
