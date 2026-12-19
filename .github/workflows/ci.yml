@@ -48,10 +48,15 @@ jobs:
           dotnet test 3DWriter.sln --no-build --configuration Debug
           --collect:"XPlat Code Coverage"
           --results-directory TestResults
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include="[3DWriter]_3DWriter.Core.*"
+          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Include="[_3DWriter.Core]_3DWriter.Core.*"
 
       - name: Test Release
         run: dotnet test 3DWriter.sln --no-build --configuration Release
+
+      - name: Run Avalonia Selftest & CLI Smoke
+        run: |
+          dotnet run --project 3DWriter.Avalonia/3DWriter.Avalonia.csproj --no-build --configuration Debug -- --selftest
+          dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj --no-build --configuration Debug -- info
 
       - name: Check Core coverage gate (>= 80% line & branch coverage)
         shell: pwsh
@@ -66,7 +71,7 @@ jobs:
 
           $xml = [System.Xml.XmlDocument]::new()
           $xml.Load($file.FullName)
-          $classes = $xml.SelectNodes("//*[local-name()='package'][@name='3DWriter']//*[local-name()='class'][starts-with(@name,'_3DWriter.Core.')]")
+          $classes = $xml.SelectNodes("//*[local-name()='package'][@name='_3DWriter.Core']//*[local-name()='class'][starts-with(@name,'_3DWriter.Core.')]")
 
           $linesCovered = 0
           $linesValid = 0
@@ -114,7 +119,10 @@ jobs:
 
       - name: Package vulnerability audit
         run: |
+          dotnet list 3DWriter.Core/3DWriter.Core.csproj package --vulnerable --include-transitive
           dotnet list 3DWriter/3DWriter.csproj package --vulnerable --include-transitive
+          dotnet list 3DWriter.Avalonia/3DWriter.Avalonia.csproj package --vulnerable --include-transitive
+          dotnet list 3DWriter.Cli/3DWriter.Cli.csproj package --vulnerable --include-transitive
           dotnet list 3DWriter.Tests/3DWriter.Tests.csproj package --vulnerable --include-transitive
 
       - name: Upload coverage artifact
@@ -124,3 +132,46 @@ jobs:
           name: test-coverage
           path: TestResults/**/coverage.cobertura.xml
           if-no-files-found: warn
+
+  cross-platform:
+    name: Cross-Platform Core, CLI, & Avalonia (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      CI: "true"
+      DOTNET_NOLOGO: "1"
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore cross-platform projects with lockfiles
+        run: |
+          dotnet restore 3DWriter.Core/3DWriter.Core.csproj --locked-mode
+          dotnet restore 3DWriter.Cli/3DWriter.Cli.csproj --locked-mode
+          dotnet restore 3DWriter.Avalonia/3DWriter.Avalonia.csproj --locked-mode
+          dotnet restore 3DWriter.Tests/3DWriter.Tests.csproj --locked-mode
+
+      - name: Build & Test on ${{ matrix.os }}
+        run: |
+          dotnet build 3DWriter.Core/3DWriter.Core.csproj --no-restore --configuration Release
+          dotnet build 3DWriter.Cli/3DWriter.Cli.csproj --no-restore --configuration Release
+          dotnet build 3DWriter.Avalonia/3DWriter.Avalonia.csproj --no-restore --configuration Release
+          dotnet test 3DWriter.Tests/3DWriter.Tests.csproj --no-restore --configuration Release --verbosity minimal
+
+      - name: Run Avalonia Selftest & CLI Smoke on ${{ matrix.os }}
+        run: |
+          dotnet run --project 3DWriter.Avalonia/3DWriter.Avalonia.csproj --no-build --configuration Release -- --selftest
+          dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj --no-build --configuration Release -- info
+          dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj --no-build --configuration Release -- generate --text "Hello cross-platform" --dry-run --output artifacts/test.gcode
+          dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj --no-build --configuration Release -- simulate artifacts/test.gcode

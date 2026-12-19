@@ -23,6 +23,7 @@ public sealed class MainWindow : Window
     private PagePreset _preset = new();
     private PagedLayoutResult? _layout;
     private MultiPageGCodeResult? _gcode;
+    private IReadOnlyList<DocumentTable> _importedTables = Array.Empty<DocumentTable>();
     private int _pageIndex;
     private bool _suppressEvents;
 
@@ -50,8 +51,10 @@ public sealed class MainWindow : Window
     private readonly Button _prev = new() { Content = "Previous" };
     private readonly Button _next = new() { Content = "Next" };
     private readonly Button _generate = new() { Content = "Generate / Preview" };
-    private readonly Button _open = new() { Content = "Open Text..." };
+    private readonly Button _open = new() { Content = "Open (.txt/.docx/.pdf)..." };
     private readonly Button _export = new() { Content = "Export G-code..." };
+    private readonly Button _simulate = new() { Content = "Simulate G-code" };
+    private readonly Button _calibration = new() { Content = "Calibration Page" };
 
     public MainWindow()
     {
@@ -83,9 +86,13 @@ public sealed class MainWindow : Window
         _open.Click += async (_, _) => await OpenTextAsync();
         _generate.Click += (_, _) => GeneratePreview();
         _export.Click += async (_, _) => await ExportGCodeAsync();
+        _simulate.Click += async (_, _) => await ShowSimulationAsync();
+        _calibration.Click += (_, _) => GenerateCalibrationPreview();
         toolbar.Children.Add(_open);
         toolbar.Children.Add(_generate);
         toolbar.Children.Add(_export);
+        toolbar.Children.Add(_simulate);
+        toolbar.Children.Add(_calibration);
         Grid.SetRow(toolbar, 0);
         root.Children.Add(toolbar);
 
@@ -111,6 +118,11 @@ public sealed class MainWindow : Window
         _input.TextWrapping = TextWrapping.Wrap;
         _input.Height = 220;
         _input.Text = "Welcome to 3DWriter\nDraw your handwriting on a GRBL pen plotter.";
+        _input.TextChanged += (_, _) =>
+        {
+            if (!_suppressEvents && PlotSessionService.ShouldClearImportedTablesOnEdit(true, _importedTables.Count))
+                _importedTables = Array.Empty<DocumentTable>();
+        };
         left.Children.Add(_input);
 
         left.Children.Add(Separator());
@@ -312,7 +324,7 @@ public sealed class MainWindow : Window
                 AppVersion = "2.0.0.0"
             };
 
-            var result = PlotSessionService.Execute(_input.Text ?? string.Empty, _font, _preset, options);
+            var result = PlotSessionService.Execute(_input.Text ?? string.Empty, _font, _preset, options, _importedTables);
             if (!result.GCodeResult.Success)
             {
                 _layout = null;
@@ -385,7 +397,7 @@ public sealed class MainWindow : Window
             AllowMultiple = false,
             FileTypeFilter = new List<FilePickerFileType>
             {
-                new("Text") { Patterns = new[] { "*.txt" } },
+                new("Documents") { Patterns = new[] { "*.txt", "*.docx", "*.pdf" } },
                 new("All files") { Patterns = new[] { "*" } }
             }
         });
@@ -395,8 +407,33 @@ public sealed class MainWindow : Window
 
         try
         {
+            string? localPath = files[0].TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath))
+            {
+                DocumentImportResult imported = DocumentImporter.ImportFile(localPath);
+                if (!imported.Success)
+                {
+                    SetStatus(imported.Message);
+                    return;
+                }
+
+                _suppressEvents = true;
+                try
+                {
+                    _input.Text = imported.ExtractedText;
+                    _importedTables = imported.Tables;
+                }
+                finally
+                {
+                    _suppressEvents = false;
+                }
+                GeneratePreview();
+                return;
+            }
+
             await using var stream = await files[0].OpenReadAsync();
             using var reader = new StreamReader(stream);
+            _importedTables = Array.Empty<DocumentTable>();
             _input.Text = await reader.ReadToEndAsync();
             GeneratePreview();
         }
@@ -404,6 +441,103 @@ public sealed class MainWindow : Window
         {
             SetStatus($"Could not open file: {ex.Message}");
         }
+    }
+
+    private void GenerateCalibrationPreview()
+    {
+        if (_font is null)
+            return;
+
+        var options = new GCodeGenerationOptions
+        {
+            Profile = _profile,
+            PageWidthMm = _preset.PageWidthMm,
+            PageHeightMm = _preset.PageHeightMm,
+            OffsetXMm = _preset.MarginLeftMm,
+            OffsetYMm = _preset.MarginTopMm,
+            MarginRightMm = _preset.MarginRightMm,
+            MarginBottomMm = _preset.MarginBottomMm,
+            FontScale = Math.Max(0.05, _fontScale.Value),
+            TravelSpeedMmPerSec = _profile.DefaultTravelSpeedMmPerSec,
+            DrawSpeedMmPerSec = _profile.DefaultDrawSpeedMmPerSec,
+            DryRun = _dryRun.IsChecked == true,
+            FontName = _preset.FontName,
+            AppVersion = "2.0.0.0"
+        };
+
+        GCodeGenerationResult cal = GCodeGenerator.GenerateCalibrationPage(_font, options);
+        if (!cal.Success)
+        {
+            SetStatus($"Calibration bounds error: {cal.BoundsError}");
+            return;
+        }
+
+        _layout = new PagedLayoutResult
+        {
+            Pages = new[] { new PageLayout { PageNumber = 1, Polylines = cal.Polylines, LineCount = 1 } },
+            OriginalPointCount = cal.OriginalPointCount,
+            SimplifiedPointCount = cal.SimplifiedPointCount
+        };
+        _gcode = new MultiPageGCodeResult
+        {
+            Success = true,
+            PageOutputs = new[] { new PageGCodeOutput { PageNumber = 1, GCode = cal.GCode, Polylines = cal.Polylines } },
+            CombinedGCodeWithM0 = cal.GCode
+        };
+        _pageIndex = 0;
+        ShowPage();
+        SetStatus($"Calibration page ready ({cal.SimplifiedPointCount} points). Dry run: {_dryRun.IsChecked == true}");
+    }
+
+    private async Task ShowSimulationAsync()
+    {
+        if (_gcode is null || _gcode.PageOutputs.Count == 0)
+        {
+            SetStatus("Generate G-code before simulating.");
+            return;
+        }
+
+        string gcodeText = _preset.SingleFileWithM0 && _gcode.PageOutputs.Count > 1
+            ? _gcode.CombinedGCodeWithM0
+            : _gcode.PageOutputs[Math.Clamp(_pageIndex, 0, _gcode.PageOutputs.Count - 1)].GCode;
+
+        GCodeSimulationResult sim = GCodeSimulator.Simulate(
+            gcodeText,
+            _profile.PenUpCommand,
+            _profile.PenDownCommand,
+            _profile.DefaultTravelSpeedMmPerSec * 60.0,
+            _profile.DefaultDrawSpeedMmPerSec * 60.0);
+
+        string summary =
+            $"Simulated from .gcode text (hardware behavior NOT verified)\n" +
+            (sim.Segments.Count > 0 && sim.PenDownCount == 0 ? "MODE: DRY RUN (pen never lowers)\n" : "") +
+            $"Total path length : {sim.TotalPathLengthMm:0.0} mm\n" +
+            $"Pen-down length   : {sim.PenDownLengthMm:0.0} mm\n" +
+            $"Pen-up travel     : {sim.PenUpLengthMm:0.0} mm\n" +
+            $"Pen lifts / downs : {sim.PenLiftCount} / {sim.PenDownCount}\n" +
+            $"Page pauses (M0)  : {sim.PagePauseCount}\n" +
+            $"Estimated time    : {sim.EstimatedTimeSeconds:0.0} s\n" +
+            $"X range           : {sim.MinX:0.##} .. {sim.MaxX:0.##} mm\n" +
+            $"Y range           : {sim.MinY:0.##} .. {sim.MaxY:0.##} mm\n" +
+            $"Ended with M2     : {sim.EndedWithProgramEnd}" +
+            (sim.Warnings.Count > 0 ? "\nWarnings:\n- " + string.Join("\n- ", sim.Warnings) : "");
+
+        var dlg = new Window
+        {
+            Title = "G-Code Simulation Summary",
+            Width = 520,
+            Height = 360,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new TextBox
+            {
+                Text = summary,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                FontFamily = new FontFamily("Consolas, Menlo, monospace"),
+                Margin = new Thickness(12)
+            }
+        };
+        await dlg.ShowDialog(this);
     }
 
     private async Task ExportGCodeAsync()
@@ -434,14 +568,26 @@ public sealed class MainWindow : Window
 
         try
         {
-            string content = _preset.SingleFileWithM0
+            string? localPath = file.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath))
+            {
+                var planned = PlotSessionService.PlanExportFiles(localPath, _gcode, _preset.SingleFileWithM0);
+                foreach (var (filePath, content) in planned)
+                {
+                    await File.WriteAllTextAsync(filePath, content, Encoding.ASCII);
+                }
+                SetStatus($"Exported {planned.Count} file(s) starting at {Path.GetFileName(planned[0].FilePath)}.");
+                return;
+            }
+
+            string fallbackContent = _preset.SingleFileWithM0
                 ? _gcode.CombinedGCodeWithM0
-                : _gcode.PageOutputs.FirstOrDefault()?.GCode ?? string.Empty;
+                : _gcode.PageOutputs[Math.Clamp(_pageIndex, 0, _gcode.PageOutputs.Count - 1)].GCode;
 
             await using var stream = await file.OpenWriteAsync();
-            byte[] bytes = Encoding.ASCII.GetBytes(content);
+            byte[] bytes = Encoding.ASCII.GetBytes(fallbackContent);
             await stream.WriteAsync(bytes);
-            SetStatus($"Exported {content.Length} chars to {file.Name}.");
+            SetStatus($"Exported {fallbackContent.Length} chars to {file.Name}.");
         }
         catch (Exception ex)
         {

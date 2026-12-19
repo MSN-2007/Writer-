@@ -204,3 +204,21 @@
    - Added `DefaultMaxFileSizeBytes` (`20 MB`) cap to `Core/DocumentImporter.cs`.
 5. **Expanded Automated Tests**:
    - Added `GoldenGCodeTests.cs`, `ImportFixtureTests.cs` (real PDF text layer, blank PDF, corrupt DOCX, size cap), and `FuzzAndBenchmarkTests.cs` (mixed Unicode/emoji/Greek/tabs/CRLF/long tokens, schema-0 migration, 250-line performance budget).
+
+---
+
+## Cross-Platform Support (Windows, Linux, macOS)
+**Date:** 2026-12-19
+**Status:** Built & verified locally (Windows) + CI matrix configured for `ubuntu-latest`, `macos-latest`, and `windows-latest`
+
+### Changes Implemented
+1. **Cross-Platform Desktop UI (`3DWriter.Avalonia`)**:
+   - Enforced `CultureInfo.InvariantCulture` at startup in `3DWriter.Avalonia/Program.cs`.
+   - Upgraded `3DWriter.Avalonia/MainWindow.cs` with `.txt`/`.docx`/`.pdf` document import (`DocumentImporter.ImportFile`), `DocumentTable` lifecycle clearing on edit, **Calibration Page**, **Simulate G-code** summary dialog, and multi-page export via `PlotSessionService.PlanExportFiles`.
+2. **Cross-Platform CI & Release Matrix (`.github/workflows/ci.yml`, `release.yml`, `scripts/verify.ps1`)**:
+   - Fixed Core coverage filter in `ci.yml` to `[_3DWriter.Core]_3DWriter.Core.*`.
+   - Added `cross-platform` matrix job in `ci.yml` for `ubuntu-latest` and `macos-latest` building/testing `3DWriter.Core`, `3DWriter.Cli`, `3DWriter.Avalonia`, and `3DWriter.Tests`, plus running `3DWriter.Avalonia --selftest` and `3DWriter.Cli` smoke tests.
+   - Extended `release.yml` to publish portable zips and `SHA256SUMS.txt` for Windows (`win-x64` WinForms + Avalonia + CLI), Linux (`linux-x64` Avalonia + CLI), and macOS (`osx-arm64` Avalonia + CLI).
+   - Updated `scripts/verify.ps1` to support Windows, Linux, and macOS automatically.
+3. **Docs (`README.md`)**:
+   - Added cross-platform run instructions for `3DWriter.Avalonia`, `3DWriter.Cli`, and Windows `3DWriter`.

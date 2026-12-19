@@ -42,14 +42,28 @@ A clean `.NET 8.0` WinForms fork of [boy1dr/3DWriter](https://github.com/boy1dr/
 
 ---
 
-## Build, Test, & Run
-Requires **.NET 8.0 SDK** on Windows:
+## Build, Test, & Run (Windows, Linux, macOS)
+Requires **.NET 8.0 SDK**.
 
+### Cross-Platform Desktop GUI (`3DWriter.Avalonia` — Windows, Linux, macOS)
+```bash
+dotnet run --project 3DWriter.Avalonia/3DWriter.Avalonia.csproj
+```
+
+### Cross-Platform CLI (`3DWriter.Cli` — Windows, Linux, macOS)
+```bash
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- generate --text "Hello GRBL" --dry-run --output out.gcode
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- simulate out.gcode
+```
+
+### Windows Forms Desktop (`3DWriter` — Windows only)
 ```powershell
-dotnet restore 3DWriter.sln
-dotnet build 3DWriter.sln --no-restore
-dotnet test 3DWriter.sln --no-restore -v minimal
 dotnet run --project 3DWriter\3DWriter.csproj
+```
+
+### Run Tests & Verification
+```powershell
+pwsh scripts/verify.ps1 -Release
 ```
 
 Releases are built by `.github/workflows/release.yml` on `v*` tags. See

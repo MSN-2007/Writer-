@@ -40,36 +40,50 @@ jobs:
       - name: Test Release
         run: dotnet test 3DWriter.sln --no-build --configuration Release --verbosity minimal
 
-      - name: Publish framework-dependent Release build
+      - name: Publish framework-dependent WinForms Release build
         run: >
           dotnet publish 3DWriter/3DWriter.csproj
           --no-restore
           --configuration Release
           --no-self-contained
-          --output artifacts/portable
+          --output artifacts/winforms-win-x64
 
-      - name: Package portable zip
+      - name: Publish cross-platform Avalonia & CLI Release builds
+        run: |
+          dotnet publish 3DWriter.Avalonia/3DWriter.Avalonia.csproj --configuration Release --no-self-contained -r win-x64 -o artifacts/avalonia-win-x64
+          dotnet publish 3DWriter.Avalonia/3DWriter.Avalonia.csproj --configuration Release --no-self-contained -r linux-x64 -o artifacts/avalonia-linux-x64
+          dotnet publish 3DWriter.Avalonia/3DWriter.Avalonia.csproj --configuration Release --no-self-contained -r osx-arm64 -o artifacts/avalonia-osx-arm64
+          dotnet publish 3DWriter.Cli/3DWriter.Cli.csproj --configuration Release --no-self-contained -r win-x64 -o artifacts/cli-win-x64
+          dotnet publish 3DWriter.Cli/3DWriter.Cli.csproj --configuration Release --no-self-contained -r linux-x64 -o artifacts/cli-linux-x64
+          dotnet publish 3DWriter.Cli/3DWriter.Cli.csproj --configuration Release --no-self-contained -r osx-arm64 -o artifacts/cli-osx-arm64
+
+      - name: Package portable zips & SHA256SUMS.txt
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          pwsh scripts/release-pack.ps1 -PublishPath artifacts/portable -OutputPath "artifacts/3DWriter-$tag-win-x64.zip"
+          $packages = @(
+            @{ Src = "artifacts/winforms-win-x64"; Out = "artifacts/3DWriter-$tag-win-x64.zip" },
+            @{ Src = "artifacts/avalonia-win-x64"; Out = "artifacts/3DWriter-Avalonia-$tag-win-x64.zip" },
+            @{ Src = "artifacts/avalonia-linux-x64"; Out = "artifacts/3DWriter-Avalonia-$tag-linux-x64.zip" },
+            @{ Src = "artifacts/avalonia-osx-arm64"; Out = "artifacts/3DWriter-Avalonia-$tag-osx-arm64.zip" },
+            @{ Src = "artifacts/cli-win-x64"; Out = "artifacts/3DWriter-Cli-$tag-win-x64.zip" },
+            @{ Src = "artifacts/cli-linux-x64"; Out = "artifacts/3DWriter-Cli-$tag-linux-x64.zip" },
+            @{ Src = "artifacts/cli-osx-arm64"; Out = "artifacts/3DWriter-Cli-$tag-osx-arm64.zip" }
+          )
 
-      - name: Generate SHA256SUMS.txt
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          $zipName = "3DWriter-$tag-win-x64.zip"
-          $zipPath = Join-Path "artifacts" $zipName
-          if (-not (Test-Path $zipPath)) {
-            throw "Expected release archive not found: $zipPath"
+          $sums = @()
+          foreach ($pkg in $packages) {
+            pwsh scripts/release-pack.ps1 -PublishPath $pkg.Src -OutputPath $pkg.Out
+            $hash = (Get-FileHash -Path $pkg.Out -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $pkg.Out
+            $sums += "$hash  $name"
           }
-          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zipName" | Set-Content -Path "artifacts/SHA256SUMS.txt" -Encoding ascii
+          $sums | Set-Content -Path "artifacts/SHA256SUMS.txt" -Encoding ascii
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: |
-            artifacts/3DWriter-${{ github.ref_name }}-win-x64.zip
+            artifacts/*.zip
             artifacts/SHA256SUMS.txt
