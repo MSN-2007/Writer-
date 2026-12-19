@@ -44,6 +44,7 @@ namespace _3DWriter
         private readonly ToolStripButton _btnInsertPause = new ToolStripButton("Insert Pause") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnCalibratePause = new ToolStripButton("Calibrate Pause/Break") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnSendToUgs = new ToolStripButton("Send to UGS") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnStreamMachine = new ToolStripButton("Stream to Machine") { DisplayStyle = ToolStripItemDisplayStyle.Text };
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
 
@@ -68,6 +69,7 @@ namespace _3DWriter
             _btnInsertPause.Click += (_, _) => InsertPauseDialog();
             _btnCalibratePause.Click += (_, _) => CalibratePauseBreak();
             _btnSendToUgs.Click += (_, _) => SendCurrentToUgs();
+            _btnStreamMachine.Click += (_, _) => StreamCurrentToMachine();
             toolStrip1.Items.Add(new ToolStripSeparator());
             toolStrip1.Items.Add(_btnFontGallery);
             toolStrip1.Items.Add(_btnThemeToggle);
@@ -76,6 +78,7 @@ namespace _3DWriter
             toolStrip1.Items.Add(_btnInsertPause);
             toolStrip1.Items.Add(_btnCalibratePause);
             toolStrip1.Items.Add(_btnSendToUgs);
+            toolStrip1.Items.Add(_btnStreamMachine);
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -1491,6 +1494,126 @@ namespace _3DWriter
             }
 
             InsertMarkerAtCaret($"[PAUSE {sec.ToString("0.###", CultureInfo.InvariantCulture)}]");
+        }
+
+        private void StreamCurrentToMachine()
+        {
+            if (_currentFont == null)
+                return;
+
+            render_stuff(false);
+            if (_lastMultiPageResult == null || !_lastMultiPageResult.Success)
+            {
+                MessageBox.Show("Fix any layout or bounds errors before streaming.", "Stream to Machine", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string[] ports = SerialGrblTransport.ListPorts();
+            if (ports.Length == 0)
+            {
+                MessageBox.Show("No serial (COM) ports detected. Plug in the Arduino/GRBL controller or use 'Send to UGS'.", "Stream to Machine", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using var dlg = new Form
+            {
+                Text = "Stream Directly to GRBL (No UGS)",
+                Width = 440,
+                Height = 230,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false
+            };
+
+            var cboPort = new ComboBox { Left = 110, Top = 16, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList };
+            cboPort.Items.AddRange(ports);
+            if (!string.IsNullOrWhiteSpace(_machineProfile.SerialPortName) && cboPort.Items.Contains(_machineProfile.SerialPortName))
+                cboPort.SelectedItem = _machineProfile.SerialPortName;
+            else
+                cboPort.SelectedIndex = 0;
+
+            var tbBaud = new TextBox { Left = 110, Top = 48, Width = 100, Text = _machineProfile.BaudRate.ToString(CultureInfo.InvariantCulture) };
+            var lblWarn = new Label { Left = 14, Top = 82, Width = 400, Height = 36, Text = "Direct serial streaming is NOT hardware-verified. Ensure pen is at paper top-left (G92 X0 Y0) and test Dry run first." };
+            var lblProgress = new Label { Left = 14, Top = 122, Width = 400, Text = "Ready." };
+            var btnStart = new Button { Text = "Start Stream", Left = 220, Top = 154, Width = 96 };
+            var btnCancel = new Button { Text = "Stop / Close", Left = 324, Top = 154, Width = 92 };
+
+            dlg.Controls.AddRange(new Control[]
+            {
+                new Label { Left = 14, Top = 20, Width = 90, Text = "Serial Port" }, cboPort,
+                new Label { Left = 14, Top = 51, Width = 90, Text = "Baud Rate" }, tbBaud,
+                lblWarn, lblProgress, btnStart, btnCancel
+            });
+
+            using var cts = new CancellationTokenSource();
+            bool running = false;
+
+            btnCancel.Click += (_, _) =>
+            {
+                if (running)
+                {
+                    cts.Cancel();
+                    lblProgress.Text = "Stopping (sending feed hold & soft reset)...";
+                }
+                else
+                {
+                    dlg.Close();
+                }
+            };
+
+            btnStart.Click += async (_, _) =>
+            {
+                if (cboPort.SelectedItem is not string portName)
+                    return;
+                if (!int.TryParse(tbBaud.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int baud) || baud <= 0)
+                    baud = 115200;
+
+                _machineProfile.SerialPortName = portName;
+                _machineProfile.BaudRate = baud;
+                _machineProfile.Save();
+
+                running = true;
+                btnStart.Enabled = false;
+                string gcode = _lastMultiPageResult.CombinedGCodeWithM0;
+
+                GrblStreamResult res = await Task.Run(() =>
+                {
+                    using var transport = new SerialGrblTransport(portName, baud);
+                    return GrblStreamer.Stream(
+                        transport,
+                        gcode,
+                        progress: p => dlg.BeginInvoke(new Action(() =>
+                            lblProgress.Text = $"{p.LinesSent}/{p.TotalLines} ({p.State}): {p.CurrentLine}")),
+                        onPause: _ =>
+                        {
+                            bool resume = false;
+                            dlg.Invoke(new Action(() =>
+                            {
+                                resume = MessageBox.Show(dlg, "Machine paused (M0). Swap paper / pen and click OK to resume, or Cancel to abort.", "GRBL Paused", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK;
+                            }));
+                            return resume;
+                        },
+                        cancellation: cts.Token,
+                        safePenUpLine: _machineProfile.PenUpCommand);
+                });
+
+                running = false;
+                btnStart.Enabled = true;
+                lblProgress.Text = GrblStreamer.DescribeResult(res);
+                toolStripStatusLabel3.Text = lblProgress.Text;
+            };
+
+            dlg.FormClosing += (_, e) =>
+            {
+                if (running)
+                {
+                    cts.Cancel();
+                    e.Cancel = true;
+                }
+            };
+
+            dlg.ShowDialog(this);
         }
 
         private void SendCurrentToUgs()

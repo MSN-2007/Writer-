@@ -15,6 +15,7 @@
     <Compile Include="../3DWriter/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="System.IO.Ports" />
   </ItemGroup>
 
 </Project>

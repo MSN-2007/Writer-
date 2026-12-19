@@ -21,6 +21,9 @@ namespace _3DWriter.Cli
                 return args[0].ToLowerInvariant() switch
                 {
                     "generate" => Generate(args),
+                    "write" => WriteDocument(args),
+                    "stream" => StreamFile(args),
+                    "ports" => Ports(),
                     "simulate" => Simulate(args),
                     "fonts" => Fonts(),
                     "info" => Info(),
@@ -32,6 +35,202 @@ namespace _3DWriter.Cli
                 Console.Error.WriteLine($"error: {ex.Message}");
                 return 1;
             }
+        }
+
+        private static int WriteDocument(string[] args)
+        {
+            if (args.Length < 2 || args[1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException("Usage: 3DWriter.Cli write <input.pdf|.docx|.txt> [--preset <name>] [--font <name>] [--dry-run] [--single-file] [--send-ugs] [--port <COM3>] [--baud 115200]");
+
+            string inputPath = args[1];
+            string? fontOverride = null;
+            string presetName = "Default A4";
+            bool dryRun = false;
+            bool singleFile = false;
+            bool sendUgs = false;
+            string? portName = null;
+            int? baudRate = null;
+
+            for (int i = 2; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--preset":
+                        presetName = RequireValue(args, ref i);
+                        break;
+                    case "--font":
+                        fontOverride = RequireValue(args, ref i);
+                        break;
+                    case "--dry-run":
+                        dryRun = true;
+                        break;
+                    case "--single-file":
+                        singleFile = true;
+                        break;
+                    case "--send-ugs":
+                        sendUgs = true;
+                        break;
+                    case "--port":
+                        portName = RequireValue(args, ref i);
+                        break;
+                    case "--baud":
+                        baudRate = int.Parse(RequireValue(args, ref i), CultureInfo.InvariantCulture);
+                        break;
+                    default:
+                        throw new ArgumentException($"Unknown write option: {args[i]}");
+                }
+            }
+
+            DocumentImportResult imported = DocumentImporter.ImportFile(inputPath);
+            if (!imported.Success)
+            {
+                Console.Error.WriteLine($"import failed: {imported.Message}");
+                return 2;
+            }
+
+            PagePreset preset = PagePresetStore.LoadPreset(presetName)
+                ?? throw new ArgumentException($"Preset not found: {presetName}");
+            if (!string.IsNullOrWhiteSpace(fontOverride))
+                preset.FontName = fontOverride;
+            if (singleFile || !string.IsNullOrWhiteSpace(portName))
+                preset.SingleFileWithM0 = true;
+
+            MachineProfile profile = MachineProfile.LoadOrCreateDefault();
+            string fontsDir = Path.Combine(AppContext.BaseDirectory, "fonts");
+            HersheyFont font = HersheyFont.LoadByName(fontsDir, preset.FontName);
+
+            var options = new GCodeGenerationOptions
+            {
+                Profile = profile,
+                PageWidthMm = preset.PageWidthMm,
+                PageHeightMm = preset.PageHeightMm,
+                OffsetXMm = preset.MarginLeftMm,
+                OffsetYMm = preset.MarginTopMm,
+                MarginRightMm = preset.MarginRightMm,
+                MarginBottomMm = preset.MarginBottomMm,
+                FontScale = preset.FontScale,
+                LineSpacingUnits = preset.LineSpacingMm,
+                LetterSpacingUnits = preset.LetterSpacingUnits,
+                TravelSpeedMmPerSec = profile.DefaultTravelSpeedMmPerSec,
+                DrawSpeedMmPerSec = profile.DefaultDrawSpeedMmPerSec,
+                DryRun = dryRun,
+                FontName = preset.FontName,
+                AppVersion = "2.0.0.0"
+            };
+
+            PlotSessionResult result = PlotSessionService.Execute(
+                imported.ExtractedText,
+                font,
+                preset,
+                options,
+                imported.Tables);
+
+            if (!result.GCodeResult.Success)
+            {
+                Console.Error.WriteLine($"generation failed: {result.GCodeResult.BoundsError}");
+                return 2;
+            }
+
+            if (result.FilterResult.SkippedCount > 0)
+                Console.WriteLine($"filter: {result.FilterResult.ReportMessage}");
+
+            IReadOnlyList<string> saved = UgsLauncher.SaveJobFiles(
+                result.GCodeResult,
+                preset.SingleFileWithM0,
+                jobPrefix: Path.GetFileNameWithoutExtension(inputPath));
+
+            foreach (string f in saved)
+                Console.WriteLine($"job: {f}");
+            Console.WriteLine($"pages: {result.GCodeResult.PageOutputs.Count}, points: {result.GCodeResult.SimplifiedPointCount}");
+
+            if (sendUgs)
+            {
+                UgsLaunchResult launch = UgsLauncher.LaunchWithGCode(saved[0], profile.UgsExecutablePath, saved);
+                Console.WriteLine(launch.Message);
+                return launch.Success ? 0 : 4;
+            }
+
+            if (!string.IsNullOrWhiteSpace(portName))
+            {
+                int baud = baudRate ?? profile.BaudRate;
+                return StreamGCodeToPort(
+                    result.GCodeResult.CombinedGCodeWithM0,
+                    portName,
+                    baud,
+                    profile.PenUpCommand);
+            }
+
+            return 0;
+        }
+
+        private static int StreamFile(string[] args)
+        {
+            if (args.Length < 2 || args[1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException("Usage: 3DWriter.Cli stream <file.gcode> --port <COM3> [--baud 115200]");
+
+            string path = args[1];
+            string? port = null;
+            int? baud = null;
+
+            for (int i = 2; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--port":
+                        port = RequireValue(args, ref i);
+                        break;
+                    case "--baud":
+                        baud = int.Parse(RequireValue(args, ref i), CultureInfo.InvariantCulture);
+                        break;
+                    default:
+                        throw new ArgumentException($"Unknown stream option: {args[i]}");
+                }
+            }
+
+            MachineProfile profile = MachineProfile.LoadOrCreateDefault();
+            port ??= profile.SerialPortName;
+            if (string.IsNullOrWhiteSpace(port))
+                throw new ArgumentException("Specify --port <COM3|/dev/ttyUSB0> (or set SerialPortName in machine_profile.json).");
+
+            string gcode = File.ReadAllText(path);
+            return StreamGCodeToPort(gcode, port, baud ?? profile.BaudRate, profile.PenUpCommand);
+        }
+
+        private static int StreamGCodeToPort(string gcode, string portName, int baudRate, string penUpCommand)
+        {
+            Console.WriteLine($"connecting {portName} @ {baudRate} baud (NOT hardware-verified)...");
+            using var transport = new SerialGrblTransport(portName, baudRate);
+            GrblStreamResult res = GrblStreamer.Stream(
+                transport,
+                gcode,
+                progress: p =>
+                {
+                    if (p.LinesSent % 25 == 0 || p.State != "sending")
+                        Console.WriteLine($"[{p.LinesSent}/{p.TotalLines}] {p.State}: {p.CurrentLine}");
+                },
+                onPause: _ =>
+                {
+                    Console.Write("Machine paused (M0). Press ENTER to resume, or type 'stop' + ENTER to abort: ");
+                    string? answer = Console.ReadLine();
+                    return !string.Equals(answer?.Trim(), "stop", StringComparison.OrdinalIgnoreCase);
+                },
+                safePenUpLine: penUpCommand);
+
+            Console.WriteLine(GrblStreamer.DescribeResult(res));
+            return res.Success ? 0 : 5;
+        }
+
+        private static int Ports()
+        {
+            string[] ports = SerialGrblTransport.ListPorts();
+            if (ports.Length == 0)
+            {
+                Console.WriteLine("(no serial ports detected)");
+                return 0;
+            }
+            foreach (string p in ports)
+                Console.WriteLine(p);
+            return 0;
         }
 
         private static int Generate(string[] args)
@@ -203,6 +402,9 @@ namespace _3DWriter.Cli
             Console.WriteLine();
             Console.WriteLine("Usage:");
             Console.WriteLine("  3DWriter.Cli generate --text-file <input.txt> [--font <name>] [--preset <name>] [--output <file.gcode>] [--dry-run] [--single-file]");
+            Console.WriteLine("  3DWriter.Cli write <input.pdf|.docx|.txt> [--preset <name>] [--font <name>] [--dry-run] [--single-file] [--send-ugs | --port <COM3> --baud 115200]");
+            Console.WriteLine("  3DWriter.Cli stream <file.gcode> --port <COM3> [--baud 115200]");
+            Console.WriteLine("  3DWriter.Cli ports");
             Console.WriteLine("  3DWriter.Cli simulate <file.gcode>");
             Console.WriteLine("  3DWriter.Cli fonts");
             Console.WriteLine("  3DWriter.Cli info");

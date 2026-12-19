@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -13,6 +14,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using _3DWriter.Core;
 
 namespace _3DWriter.Avalonia;
@@ -101,6 +103,7 @@ public sealed class MainWindow : Window
     private readonly CheckBox _drawEquations = new() { Content = "Draw equations" };
     private readonly Button _generateGCodeBtn = new() { Content = "Generate GCode", Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _sendToUgsBtn = new() { Content = "Send to UGS (Auto)", Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly Button _streamBtn = new() { Content = "Stream to Machine (Serial)", Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _simulateBtn = new() { Content = "Simulate GCode", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _calibrationBtn = new() { Content = "Calibration Page", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _calPauseBtn = new() { Content = "Calibrate Pause/Break", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -549,6 +552,9 @@ public sealed class MainWindow : Window
 
         _sendToUgsBtn.Click += (_, _) => SendCurrentToUgs();
         right.Children.Add(_sendToUgsBtn);
+
+        _streamBtn.Click += async (_, _) => await StreamCurrentToMachineAsync();
+        right.Children.Add(_streamBtn);
 
         _generateGCodeBtn.Click += async (_, _) => await GenerateAndExportGCodeAsync();
         right.Children.Add(_generateGCodeBtn);
@@ -1231,6 +1237,139 @@ public sealed class MainWindow : Window
             _preset.SingleFileWithM0,
             _profile.UgsExecutablePath);
         SetStatus(launch.Message);
+    }
+
+    private async Task StreamCurrentToMachineAsync()
+    {
+        GeneratePreview();
+        if (_gcode is null || !_gcode.Success)
+        {
+            SetStatus("Fix layout or bounds errors before streaming.");
+            return;
+        }
+
+        string[] ports = SerialGrblTransport.ListPorts();
+        if (ports.Length == 0)
+        {
+            SetStatus("No serial ports detected. Connect Arduino/GRBL or use 'Send to UGS (Auto)'.");
+            return;
+        }
+
+        var portBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (string p in ports)
+            portBox.Items.Add(p);
+        portBox.SelectedItem = !string.IsNullOrWhiteSpace(_profile.SerialPortName) && ports.Contains(_profile.SerialPortName)
+            ? _profile.SerialPortName
+            : ports[0];
+
+        var baudBox = new TextBox { Text = _profile.BaudRate.ToString(CultureInfo.InvariantCulture) };
+        var progressLbl = new TextBlock { Text = "Ready. (Direct serial streaming is NOT hardware-verified; test Dry run first.)", TextWrapping = TextWrapping.Wrap };
+        var startBtn = new Button { Content = "Start Stream" };
+        var stopBtn = new Button { Content = "Stop / Close" };
+
+        var dlg = new Window
+        {
+            Title = "Stream Directly to GRBL (No UGS)",
+            Width = 460,
+            Height = 250,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(14),
+                Spacing = 8,
+                Children =
+                {
+                    MakeRow("Serial Port", portBox),
+                    MakeRow("Baud Rate", baudBox),
+                    progressLbl,
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { startBtn, stopBtn }
+                    }
+                }
+            }
+        };
+
+        using var cts = new CancellationTokenSource();
+        bool running = false;
+
+        stopBtn.Click += (_, _) =>
+        {
+            if (running)
+            {
+                cts.Cancel();
+                progressLbl.Text = "Stopping (sending feed hold & soft reset)...";
+            }
+            else
+            {
+                dlg.Close();
+            }
+        };
+
+        startBtn.Click += async (_, _) =>
+        {
+            if (portBox.SelectedItem is not string portName)
+                return;
+            if (!int.TryParse(baudBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int baud) || baud <= 0)
+                baud = 115200;
+
+            _profile.SerialPortName = portName;
+            _profile.BaudRate = baud;
+            _profile.Save();
+
+            running = true;
+            startBtn.IsEnabled = false;
+            string gcode = _gcode.CombinedGCodeWithM0;
+
+            GrblStreamResult res = await Task.Run(() =>
+            {
+                using var transport = new SerialGrblTransport(portName, baud);
+                return GrblStreamer.Stream(
+                    transport,
+                    gcode,
+                    progress: p => Dispatcher.UIThread.Post(() =>
+                        progressLbl.Text = $"{p.LinesSent}/{p.TotalLines} ({p.State}): {p.CurrentLine}"),
+                    onPause: _ => Dispatcher.UIThread.InvokeAsync(async () =>
+                    {
+                        var pauseDlg = new Window
+                        {
+                            Title = "GRBL Paused (M0)",
+                            Width = 360,
+                            Height = 140,
+                            WindowStartupLocation = WindowStartupLocation.CenterOwner
+                        };
+                        bool resume = false;
+                        var okB = new Button { Content = "Resume (~)" };
+                        var abortB = new Button { Content = "Abort" };
+                        okB.Click += (_, _) => { resume = true; pauseDlg.Close(); };
+                        abortB.Click += (_, _) => { resume = false; pauseDlg.Close(); };
+                        pauseDlg.Content = new StackPanel
+                        {
+                            Margin = new Thickness(12),
+                            Spacing = 10,
+                            Children =
+                            {
+                                new TextBlock { Text = "Machine paused (M0). Swap paper/pen then click Resume (~).", TextWrapping = TextWrapping.Wrap },
+                                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { abortB, okB } }
+                            }
+                        };
+                        await pauseDlg.ShowDialog(dlg);
+                        return resume;
+                    }).GetAwaiter().GetResult(),
+                    cancellation: cts.Token,
+                    safePenUpLine: _profile.PenUpCommand);
+            });
+
+            running = false;
+            startBtn.IsEnabled = true;
+            progressLbl.Text = GrblStreamer.DescribeResult(res);
+            SetStatus(progressLbl.Text);
+        };
+
+        await dlg.ShowDialog(this);
     }
 
     private void GeneratePauseBreakCalibrationPreview()

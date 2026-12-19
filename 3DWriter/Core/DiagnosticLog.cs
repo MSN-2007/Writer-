@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace _3DWriter.Core
@@ -71,6 +73,56 @@ namespace _3DWriter.Core
             catch
             {
                 // Best effort only: diagnostic logging must never throw.
+            }
+        }
+
+        public static string ExportDiagnosticBundle(string? outputZipPath = null, string? writableRoot = null)
+        {
+            string root = string.IsNullOrWhiteSpace(writableRoot) ? SafeConfigStorage.WritableRoot : writableRoot;
+            Directory.CreateDirectory(root);
+
+            string targetZip = string.IsNullOrWhiteSpace(outputZipPath)
+                ? Path.Combine(root, $"3dwriter_diagnostics_{DateTime.UtcNow:yyyyMMdd_HHmmss}.zip")
+                : outputZipPath;
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "3dwriter_diag_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                var info = new StringBuilder();
+                info.AppendLine($"TimestampUtc: {DateTimeOffset.UtcNow:O}");
+                info.AppendLine($"OS: {RuntimeInformation.OSDescription}");
+                info.AppendLine($"Arch: {RuntimeInformation.ProcessArchitecture}");
+                info.AppendLine($"Framework: {RuntimeInformation.FrameworkDescription}");
+                info.AppendLine($"WritableRoot: {root}");
+                info.AppendLine($"HardwareVerified: false");
+                File.WriteAllText(Path.Combine(tempDir, "system_info.txt"), info.ToString(), Encoding.UTF8);
+
+                foreach (string name in new[] { LogFileName, LogFileName + ".1", "machine_profile.json", "app_settings.json" })
+                {
+                    string src = Path.Combine(root, name);
+                    if (File.Exists(src))
+                        File.Copy(src, Path.Combine(tempDir, name), overwrite: true);
+                }
+
+                string presetsDir = Path.Combine(root, "presets");
+                if (Directory.Exists(presetsDir))
+                {
+                    string dstPresets = Path.Combine(tempDir, "presets");
+                    Directory.CreateDirectory(dstPresets);
+                    foreach (string f in Directory.GetFiles(presetsDir, "*.json"))
+                        File.Copy(f, Path.Combine(dstPresets, Path.GetFileName(f)), overwrite: true);
+                }
+
+                if (File.Exists(targetZip))
+                    File.Delete(targetZip);
+                ZipFile.CreateFromDirectory(tempDir, targetZip);
+                return targetZip;
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, true);
             }
         }
     }

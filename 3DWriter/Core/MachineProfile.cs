@@ -22,6 +22,8 @@ namespace _3DWriter.Core
         public string PauseCommand { get; set; } = "M0";
         public string PageBreakCommand { get; set; } = "M0";
         public string UgsExecutablePath { get; set; } = string.Empty;
+        public string SerialPortName { get; set; } = string.Empty;
+        public int BaudRate { get; set; } = 115200;
 
         public bool InvertX { get; set; } = false;
         public bool InvertY { get; set; } = false;
@@ -57,6 +59,8 @@ namespace _3DWriter.Core
                 PauseCommand = PauseCommand,
                 PageBreakCommand = PageBreakCommand,
                 UgsExecutablePath = UgsExecutablePath,
+                SerialPortName = SerialPortName,
+                BaudRate = BaudRate,
                 InvertX = InvertX,
                 InvertY = InvertY,
                 SwapXY = SwapXY,
@@ -103,6 +107,8 @@ namespace _3DWriter.Core
             if (string.IsNullOrWhiteSpace(PauseCommand)) PauseCommand = "M0";
             if (string.IsNullOrWhiteSpace(PageBreakCommand)) PageBreakCommand = "M0";
             UgsExecutablePath ??= string.Empty;
+            SerialPortName ??= string.Empty;
+            if (BaudRate <= 0) BaudRate = 115200;
             if (DefaultTravelSpeedMmPerSec <= 0) DefaultTravelSpeedMmPerSec = 120.0;
             if (DefaultDrawSpeedMmPerSec <= 0) DefaultDrawSpeedMmPerSec = 50.0;
             if (CollinearToleranceMm < 0) CollinearToleranceMm = 0.05;
