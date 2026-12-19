@@ -18,7 +18,7 @@ namespace _3DWriter.Avalonia;
 
 public sealed class MainWindow : Window
 {
-    private static readonly string[] SimpleFontNames = { "cursive", "futural", "futuram", "scripts", "scriptc", "timesr" };
+    private static readonly string[] SimpleFontNames = { "cursive", "futural", "scripts", "timesi", "timesr" };
 
     private readonly string _fontsDir = Path.Combine(AppContext.BaseDirectory, "fonts");
 
@@ -36,6 +36,7 @@ public sealed class MainWindow : Window
     private readonly ComboBox _fontBox = new() { Width = 140 };
     private readonly Button _topPreview = new() { Content = "Preview" };
     private readonly CheckBox _simpleFonts = new() { Content = "Simple Fonts", VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _fontGalleryBtn = new() { Content = "Font Gallery..." };
 
     // Left column: Text Input, Find, Font Size, Variation, Scale guide
     private readonly TextBox _input = new();
@@ -182,9 +183,11 @@ public sealed class MainWindow : Window
                 LoadFonts(current);
             }
         };
+        _fontGalleryBtn.Click += async (_, _) => await ShowFontGalleryAsync();
         topBarPanel.Children.Add(_fontBox);
         topBarPanel.Children.Add(_topPreview);
         topBarPanel.Children.Add(_simpleFonts);
+        topBarPanel.Children.Add(_fontGalleryBtn);
         topBar.Child = topBarPanel;
         Grid.SetRow(topBar, 1);
         root.Children.Add(topBar);
@@ -266,10 +269,13 @@ public sealed class MainWindow : Window
         var calItem = new MenuItem { Header = "Calibration Page" };
         calItem.Click += (_, _) => GenerateCalibrationPreview();
 
+        var galleryItem = new MenuItem { Header = "Font Gallery..." };
+        galleryItem.Click += async (_, _) => await ShowFontGalleryAsync();
+
         var toolsMenu = new MenuItem
         {
             Header = "Tools",
-            ItemsSource = new[] { simItem, calItem }
+            ItemsSource = new[] { galleryItem, simItem, calItem }
         };
 
         var aboutItem = new MenuItem { Header = "About 3DWriter" };
@@ -1168,6 +1174,25 @@ public sealed class MainWindow : Window
             GeneratePreview();
             SetStatus($"Saved machine profile '{_profile.ProfileName}'.");
         }
+    }
+
+    private async Task ShowFontGalleryAsync()
+    {
+        var dlg = new FontGalleryWindow(_fontsDir, _fontBox.SelectedItem?.ToString() ?? _preset.FontName);
+        await dlg.ShowDialog(this);
+        if (string.IsNullOrWhiteSpace(dlg.SelectedFontName))
+            return;
+
+        if (_simpleFonts.IsChecked == true && !SimpleFontNames.Contains(dlg.SelectedFontName, StringComparer.OrdinalIgnoreCase))
+        {
+            _suppressEvents = true;
+            _simpleFonts.IsChecked = false;
+            _suppressEvents = false;
+            LoadFonts(dlg.SelectedFontName);
+        }
+
+        _fontBox.SelectedItem = dlg.SelectedFontName;
+        GeneratePreview();
     }
 
     private async Task ShowAboutDialogAsync()
