@@ -471,6 +471,44 @@ namespace _3DWriter.Core
             };
         }
 
+        public static string GenerateSetHomeGCode(MachineProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            string penUp = string.IsNullOrWhiteSpace(profile.PenUpCommand) ? "M3 S300" : profile.PenUpCommand.Trim();
+            string dwell = profile.PenMoveWaitSeconds > 0
+                ? $"G4 P{FormatNum(profile.PenMoveWaitSeconds)}"
+                : string.Empty;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("; 3DWriter Set Home (sets current pen position as 0,0)");
+            sb.AppendLine("G21");
+            sb.AppendLine("G90");
+            AppendPenCommand(sb, penUp, dwell);
+            sb.AppendLine("G92 X0 Y0");
+            sb.AppendLine("M2");
+            return sb.ToString();
+        }
+
+        public static string GenerateResetHomeGCode(MachineProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            string penUp = string.IsNullOrWhiteSpace(profile.PenUpCommand) ? "M3 S300" : profile.PenUpCommand.Trim();
+            string dwell = profile.PenMoveWaitSeconds > 0
+                ? $"G4 P{FormatNum(profile.PenMoveWaitSeconds)}"
+                : string.Empty;
+            double travelFeed = Math.Max(1.0, profile.DefaultTravelSpeedMmPerSec) * 60.0;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("; 3DWriter Reset Home (lifts pen, returns to 0,0, clears G92 offset)");
+            sb.AppendLine("G21");
+            sb.AppendLine("G90");
+            AppendPenCommand(sb, penUp, dwell);
+            sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
+            sb.AppendLine("G92.1");
+            sb.AppendLine("M2");
+            return sb.ToString();
+        }
+
         private static void AppendHeader(
             StringBuilder sb,
             GCodeGenerationOptions options,
