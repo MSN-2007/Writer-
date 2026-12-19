@@ -273,7 +273,10 @@ namespace _3DWriter
                 double topY = 5.0;
 
                 using var strokePen = new Pen(Color.FromArgb(45, 45, 45), 1.1f);
-                foreach (char ch in _sampleText)
+                string effectiveSample = _sampleText == HersheyFont.DefaultPreviewSentence
+                    ? _font.GetPreviewSentence(_sampleText)
+                    : _sampleText;
+                foreach (char ch in effectiveSample)
                 {
                     if (cursorX > Width)
                         break;

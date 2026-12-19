@@ -9,12 +9,14 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using _3DWriter.Core;
 
 namespace _3DWriter.Avalonia;
@@ -35,6 +37,9 @@ public sealed class MainWindow : Window
     private IReadOnlyList<DocumentTable> _importedTables = Array.Empty<DocumentTable>();
     private int _pageIndex;
     private bool _suppressEvents;
+    private string? _firstSimpleFontName;
+    private string? _firstComplexFontName;
+    private readonly Dictionary<string, HersheyFont?> _dropdownFontCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<int> _findMatches = new();
     private int _findCurrent = -1;
     private int _findCaret = -1;
@@ -185,6 +190,8 @@ public sealed class MainWindow : Window
         };
         var topBarPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         topBarPanel.Children.Add(new TextBlock { Text = "Font", VerticalAlignment = VerticalAlignment.Center });
+        _fontBox.MaxDropDownHeight = 460;
+        _fontBox.ItemTemplate = new FuncDataTemplate<string>((fontName, _) => BuildFontDropdownItem(fontName));
         _fontBox.SelectionChanged += (_, _) =>
         {
             if (!_suppressEvents) GeneratePreview();
@@ -626,20 +633,29 @@ public sealed class MainWindow : Window
             if (!Directory.Exists(_fontsDir))
                 return;
 
-            IEnumerable<string> names = Directory.GetFiles(_fontsDir, "*.cmf")
+            List<string> allNames = Directory.GetFiles(_fontsDir, "*.cmf")
                 .Select(Path.GetFileNameWithoutExtension)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
                 .Cast<string>()
-                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-            if (_simpleFonts.IsChecked == true)
-            {
-                var simple = names.Where(n => SimpleFontNames.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
-                if (simple.Count > 0)
-                    names = simple;
-            }
+            var simple = SimpleFontNames
+                .Where(s => allNames.Contains(s, StringComparer.OrdinalIgnoreCase))
+                .Select(s => allNames.First(a => string.Equals(a, s, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            var complex = allNames
+                .Where(n => !SimpleFontNames.Contains(n, StringComparer.OrdinalIgnoreCase))
+                .ToList();
 
-            foreach (string name in names)
+            _firstSimpleFontName = simple.FirstOrDefault();
+            _firstComplexFontName = _simpleFonts.IsChecked == true ? null : complex.FirstOrDefault();
+
+            IEnumerable<string> ordered = _simpleFonts.IsChecked == true
+                ? (simple.Count > 0 ? simple : allNames)
+                : simple.Concat(complex);
+
+            foreach (string name in ordered)
                 _fontBox.Items.Add(name);
 
             if (!string.IsNullOrWhiteSpace(preferredFont) && _fontBox.Items.Contains(preferredFont))
@@ -1460,6 +1476,161 @@ public sealed class MainWindow : Window
 
         if (Application.Current != null)
             Application.Current.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+    }
+
+    private Control BuildFontDropdownItem(string? fontName)
+    {
+        string safeName = fontName ?? string.Empty;
+        var compactLabel = new TextBlock
+        {
+            Text = safeName,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var richContainer = new StackPanel
+        {
+            IsVisible = false,
+            Width = 640,
+            Spacing = 2
+        };
+
+        if (!string.IsNullOrEmpty(safeName))
+        {
+            string? sectionTitle = null;
+            if (string.Equals(safeName, _firstSimpleFontName, StringComparison.OrdinalIgnoreCase))
+                sectionTitle = "Simple fonts";
+            else if (string.Equals(safeName, _firstComplexFontName, StringComparison.OrdinalIgnoreCase))
+                sectionTitle = "Complex fonts";
+
+            if (sectionTitle != null)
+            {
+                richContainer.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(28, 28, 30)),
+                    Padding = new Thickness(8, 4),
+                    Child = new TextBlock
+                    {
+                        Text = sectionTitle,
+                        Foreground = Brushes.White,
+                        FontWeight = FontWeight.Bold,
+                        FontSize = 13
+                    }
+                });
+            }
+
+            var rowGrid = new Grid();
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var nameText = new TextBlock
+            {
+                Text = safeName,
+                Foreground = Brushes.White,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 6, 0)
+            };
+            Grid.SetColumn(nameText, 0);
+            rowGrid.Children.Add(nameText);
+
+            var stripBorder = new Border
+            {
+                Background = Brushes.White,
+                Padding = new Thickness(4, 2),
+                Height = 34,
+                Child = new DropdownFontSampleStrip(GetCachedDropdownFont(safeName))
+            };
+            Grid.SetColumn(stripBorder, 1);
+            rowGrid.Children.Add(stripBorder);
+
+            richContainer.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(43, 43, 46)),
+                Padding = new Thickness(3),
+                Child = rowGrid
+            });
+        }
+
+        var host = new Panel();
+        host.Children.Add(compactLabel);
+        host.Children.Add(richContainer);
+        host.AttachedToVisualTree += (_, _) =>
+        {
+            bool inDropdownList = host.FindAncestorOfType<ComboBoxItem>() != null;
+            compactLabel.IsVisible = !inDropdownList;
+            richContainer.IsVisible = inDropdownList;
+        };
+        return host;
+    }
+
+    private HersheyFont? GetCachedDropdownFont(string fontName)
+    {
+        if (_dropdownFontCache.TryGetValue(fontName, out HersheyFont? cached))
+            return cached;
+
+        HersheyFont? loaded = null;
+        try
+        {
+            loaded = HersheyFont.LoadByName(_fontsDir, fontName);
+        }
+        catch
+        {
+            // Ignore malformed font
+        }
+        _dropdownFontCache[fontName] = loaded;
+        return loaded;
+    }
+
+    private sealed class DropdownFontSampleStrip : Control
+    {
+        private readonly HersheyFont? _font;
+        private readonly string _sample;
+
+        public DropdownFontSampleStrip(HersheyFont? font)
+        {
+            _font = font;
+            _sample = font?.GetPreviewSentence() ?? HersheyFont.DefaultPreviewSentence;
+            ClipToBounds = true;
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            if (_font == null || string.IsNullOrEmpty(_sample))
+                return;
+
+            double scale = Math.Max(0.2, (Bounds.Height - 6.0) / Math.Max(1.0, _font.Height));
+            double cursorX = 4.0;
+            double topY = 3.0;
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb(65, 65, 65)), 1.0);
+
+            foreach (char ch in _sample)
+            {
+                if (cursorX > Bounds.Width)
+                    break;
+
+                if (!_font.TryGetGlyph(ch, out HersheyGlyph glyph))
+                    continue;
+
+                if (ch != ' ' && glyph.Segments.Count > 0)
+                {
+                    foreach (List<PlotPoint> stroke in glyph.ToPolylines(scale))
+                    {
+                        if (stroke.Count < 2)
+                            continue;
+
+                        var geom = new StreamGeometry();
+                        using (var ctx = geom.Open())
+                        {
+                            ctx.BeginFigure(new Point(cursorX + stroke[0].X, topY + stroke[0].Y), false);
+                            for (int i = 1; i < stroke.Count; i++)
+                                ctx.LineTo(new Point(cursorX + stroke[i].X, topY + stroke[i].Y), true);
+                        }
+                        context.DrawGeometry(null, pen, geom);
+                    }
+                }
+
+                cursorX += glyph.RealWidth * scale;
+            }
+        }
     }
 
     private async Task ShowFontGalleryAsync()

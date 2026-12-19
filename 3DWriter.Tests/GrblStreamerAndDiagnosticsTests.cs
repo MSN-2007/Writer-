@@ -121,5 +121,28 @@ namespace _3DWriter.Tests
                 Directory.Delete(tempDir, true);
             }
         }
+
+        [Fact]
+        public void HersheyFont_GetPreviewSentence_ProducesDrawableGlyphsForEveryBundledFont()
+        {
+            string fontsDir = Path.Combine(AppContext.BaseDirectory, "fonts");
+            string[] files = Directory.GetFiles(fontsDir, "*.cmf");
+            Assert.NotEmpty(files);
+
+            foreach (string file in files)
+            {
+                HersheyFont font = HersheyFont.LoadFromFile(file);
+                string sample = font.GetPreviewSentence();
+                Assert.False(string.IsNullOrWhiteSpace(sample));
+
+                int drawableCount = 0;
+                foreach (char c in sample)
+                {
+                    if (c != ' ' && font.TryGetGlyph(c, out HersheyGlyph g) && g.Segments.Count > 0)
+                        drawableCount++;
+                }
+                Assert.True(drawableCount > 0, $"Font '{font.Name}' produced 0 drawable preview glyphs.");
+            }
+        }
     }
 }

@@ -211,8 +211,11 @@ public sealed class FontGalleryWindow : Window
             double cursorX = 4.0;
             double topY = 5.0;
             var pen = new Pen(new SolidColorBrush(Color.FromRgb(50, 50, 50)), 1.0);
+            string effectiveSample = _sampleText == HersheyFont.DefaultPreviewSentence
+                ? _font.GetPreviewSentence(_sampleText)
+                : _sampleText;
 
-            foreach (char ch in _sampleText)
+            foreach (char ch in effectiveSample)
             {
                 if (cursorX > Bounds.Width)
                     break;

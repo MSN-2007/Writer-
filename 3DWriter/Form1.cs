@@ -38,6 +38,8 @@ namespace _3DWriter
 
         private readonly System.Windows.Forms.Timer _livePreviewTimer = new System.Windows.Forms.Timer { Interval = 300 };
         private int _previewVersion = 0;
+        private int _simpleFontCount = 0;
+        private readonly Dictionary<string, Bitmap> _fontPreviewBitmaps = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
         private readonly ToolStripButton _btnFontGallery = new ToolStripButton("Font Gallery...") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnThemeToggle = new ToolStripButton("Dark Theme") { DisplayStyle = ToolStripItemDisplayStyle.Text, CheckOnClick = true };
         private readonly ToolStripButton _btnInsertPageBreak = new ToolStripButton("Page Break") { DisplayStyle = ToolStripItemDisplayStyle.Text };
@@ -79,6 +81,8 @@ namespace _3DWriter
             toolStrip1.Items.Add(_btnCalibratePause);
             toolStrip1.Items.Add(_btnSendToUgs);
             toolStrip1.Items.Add(_btnStreamMachine);
+
+            ConfigureFontDropdownPreview();
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -152,24 +156,37 @@ namespace _3DWriter
             try
             {
                 FontComboBox.Items.Clear();
-                if (simpleFonts)
+                string[] fileEntries = Directory.Exists(FontsDir)
+                    ? Directory.GetFiles(FontsDir, "*.cmf")
+                    : Array.Empty<string>();
+                Array.Sort(fileEntries, StringComparer.OrdinalIgnoreCase);
+
+                var available = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var allSorted = new List<string>();
+                foreach (string fileName in fileEntries)
                 {
-                    FontComboBox.Items.Add("cursive");
-                    FontComboBox.Items.Add("futural");
-                    FontComboBox.Items.Add("scriptc");
-                    FontComboBox.Items.Add("scripts");
+                    string fontName = Path.GetFileNameWithoutExtension(fileName).Trim();
+                    if (!string.IsNullOrEmpty(fontName) && available.Add(fontName))
+                        allSorted.Add(fontName);
                 }
-                else
+
+                _simpleFontCount = 0;
+                foreach (string simpleName in HersheyFont.SimpleFontNames)
                 {
-                    string[] fileEntries = Directory.GetFiles(FontsDir, "*.cmf");
-                    Array.Sort(fileEntries, StringComparer.OrdinalIgnoreCase);
-                    foreach (string fileName in fileEntries)
+                    if (available.Contains(simpleName))
                     {
-                        string fontName = Path.GetFileNameWithoutExtension(fileName).Trim();
-                        if (!string.IsNullOrEmpty(fontName) && !FontComboBox.Items.Contains(fontName))
-                        {
+                        FontComboBox.Items.Add(simpleName);
+                        _simpleFontCount++;
+                    }
+                }
+
+                if (!simpleFonts)
+                {
+                    var simpleSet = new HashSet<string>(HersheyFont.SimpleFontNames, StringComparer.OrdinalIgnoreCase);
+                    foreach (string fontName in allSorted)
+                    {
+                        if (!simpleSet.Contains(fontName))
                             FontComboBox.Items.Add(fontName);
-                        }
                     }
                 }
 
@@ -1301,6 +1318,9 @@ namespace _3DWriter
         {
             _livePreviewTimer.Stop();
             _livePreviewTimer.Dispose();
+            foreach (Bitmap bmp in _fontPreviewBitmaps.Values)
+                bmp.Dispose();
+            _fontPreviewBitmaps.Clear();
             SaveSettings();
         }
 
@@ -1728,6 +1748,191 @@ namespace _3DWriter
                 using GCodeSimulatorForm simForm = new GCodeSimulatorForm(cal.GCode, _machineProfile, pageW, pageH);
                 simForm.ShowDialog(this);
             }
+        }
+
+        private void ConfigureFontDropdownPreview()
+        {
+            ComboBox cb = FontComboBox.ComboBox;
+            cb.DrawMode = DrawMode.OwnerDrawVariable;
+            cb.DropDownWidth = 680;
+            cb.IntegralHeight = false;
+            cb.DropDownHeight = 440;
+            cb.MeasureItem += FontComboBox_MeasureItem;
+            cb.DrawItem += FontComboBox_DrawItem;
+        }
+
+        private bool IsSectionHeaderIndex(int index, out string headerTitle)
+        {
+            if (index == 0 && _simpleFontCount > 0)
+            {
+                headerTitle = "Simple fonts";
+                return true;
+            }
+            if (_simpleFontCount > 0 && index == _simpleFontCount)
+            {
+                headerTitle = "Complex fonts";
+                return true;
+            }
+            if (_simpleFontCount == 0 && index == 0)
+            {
+                headerTitle = "Fonts";
+                return true;
+            }
+            headerTitle = string.Empty;
+            return false;
+        }
+
+        private void FontComboBox_MeasureItem(object sender, MeasureItemEventArgs e)
+        {
+            if (e.Index < 0)
+            {
+                e.ItemHeight = 20;
+                return;
+            }
+
+            e.ItemWidth = 660;
+            e.ItemHeight = IsSectionHeaderIndex(e.Index, out _) ? 62 : 38;
+        }
+
+        private void FontComboBox_DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= FontComboBox.Items.Count)
+                return;
+
+            string fontName = FontComboBox.Items[e.Index]?.ToString() ?? string.Empty;
+            ComboBox cb = FontComboBox.ComboBox;
+
+            if ((e.State & DrawItemState.ComboBoxEdit) != 0)
+            {
+                using var editBg = new SolidBrush(cb.BackColor);
+                e.Graphics.FillRectangle(editBg, e.Bounds);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    fontName,
+                    cb.Font,
+                    e.Bounds,
+                    cb.ForeColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                return;
+            }
+
+            Rectangle rowBounds = e.Bounds;
+            if (IsSectionHeaderIndex(e.Index, out string headerTitle))
+            {
+                var headerRect = new Rectangle(rowBounds.X, rowBounds.Y, rowBounds.Width, 24);
+                using (var hdrBrush = new SolidBrush(Color.FromArgb(30, 30, 32)))
+                {
+                    e.Graphics.FillRectangle(hdrBrush, headerRect);
+                }
+                using (var hdrFont = new Font(cb.Font.FontFamily, 9.5f, FontStyle.Bold))
+                {
+                    TextRenderer.DrawText(
+                        e.Graphics,
+                        headerTitle,
+                        hdrFont,
+                        new Rectangle(headerRect.X + 6, headerRect.Y, headerRect.Width - 12, headerRect.Height),
+                        Color.White,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                }
+                rowBounds = new Rectangle(rowBounds.X, rowBounds.Y + 24, rowBounds.Width, rowBounds.Height - 24);
+            }
+
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            Color rowBg = selected ? Color.FromArgb(36, 92, 166) : Color.FromArgb(43, 43, 46);
+            using (var rowBrush = new SolidBrush(rowBg))
+            {
+                e.Graphics.FillRectangle(rowBrush, rowBounds);
+            }
+
+            const int nameColWidth = 96;
+            var nameRect = new Rectangle(rowBounds.X + 6, rowBounds.Y, nameColWidth - 8, rowBounds.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                fontName,
+                cb.Font,
+                nameRect,
+                Color.White,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            var stripRect = new Rectangle(
+                rowBounds.X + nameColWidth,
+                rowBounds.Y + 3,
+                Math.Max(40, rowBounds.Width - nameColWidth - 6),
+                Math.Max(16, rowBounds.Height - 6));
+
+            e.Graphics.FillRectangle(Brushes.White, stripRect);
+            Bitmap previewBmp = GetOrCreateFontPreviewBitmap(fontName, 560, 32);
+            if (previewBmp != null)
+            {
+                int drawW = Math.Min(previewBmp.Width, stripRect.Width - 4);
+                int drawH = Math.Min(previewBmp.Height, stripRect.Height);
+                e.Graphics.DrawImage(
+                    previewBmp,
+                    new Rectangle(stripRect.X + 2, stripRect.Y + (stripRect.Height - drawH) / 2, drawW, drawH),
+                    new Rectangle(0, 0, drawW, drawH),
+                    GraphicsUnit.Pixel);
+            }
+
+            if (selected)
+            {
+                using var borderPen = new Pen(Color.FromArgb(120, 185, 255), 1.5f);
+                e.Graphics.DrawRectangle(borderPen, stripRect.X, stripRect.Y, stripRect.Width - 1, stripRect.Height - 1);
+            }
+        }
+
+        private Bitmap GetOrCreateFontPreviewBitmap(string fontName, int width, int height)
+        {
+            if (_fontPreviewBitmaps.TryGetValue(fontName, out Bitmap cached))
+                return cached;
+
+            var bmp = new Bitmap(width, height);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                try
+                {
+                    HersheyFont font = HersheyFont.LoadByName(FontsDir, fontName);
+                    string sample = font.GetPreviewSentence();
+                    double scale = Math.Max(0.2, (height - 8.0) / Math.Max(1.0, font.Height));
+                    double cursorX = 5.0;
+                    double topY = 4.0;
+
+                    using var pen = new Pen(Color.FromArgb(65, 65, 65), 1.1f);
+                    foreach (char ch in sample)
+                    {
+                        if (cursorX > width - 4)
+                            break;
+
+                        if (!font.TryGetGlyph(ch, out HersheyGlyph glyph))
+                            continue;
+
+                        if (ch != ' ' && glyph.Segments.Count > 0)
+                        {
+                            foreach (List<PlotPoint> stroke in glyph.ToPolylines(scale))
+                            {
+                                if (stroke.Count < 2)
+                                    continue;
+
+                                var pts = new PointF[stroke.Count];
+                                for (int i = 0; i < stroke.Count; i++)
+                                    pts[i] = new PointF((float)(cursorX + stroke[i].X), (float)(topY + stroke[i].Y));
+                                g.DrawLines(pen, pts);
+                            }
+                        }
+
+                        cursorX += glyph.RealWidth * scale;
+                    }
+                }
+                catch
+                {
+                    // Leave blank white strip if font fails to load
+                }
+            }
+
+            _fontPreviewBitmaps[fontName] = bmp;
+            return bmp;
         }
 
         private void ShowFontGallery()

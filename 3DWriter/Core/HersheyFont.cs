@@ -79,12 +79,43 @@ namespace _3DWriter.Core
 
     public sealed class HersheyFont
     {
+        public const string DefaultPreviewSentence = "The quick brown fox jumps over the lazy dog";
+        public static readonly IReadOnlyList<string> SimpleFontNames = new[] { "cursive", "futural", "scripts", "timesi", "timesr" };
+
         private readonly Dictionary<char, HersheyGlyph> _glyphs = new Dictionary<char, HersheyGlyph>();
 
         public string Name { get; }
         public int CharCount { get; }
         public double Height { get; }
         public string FontMap { get; }
+
+        public string GetPreviewSentence(string? preferred = null)
+        {
+            string candidate = string.IsNullOrWhiteSpace(preferred) ? DefaultPreviewSentence : preferred!;
+            int drawable = 0;
+            foreach (char c in candidate)
+            {
+                if (c != ' ' && _glyphs.TryGetValue(c, out HersheyGlyph? g) && g.Segments.Count > 0)
+                    drawable++;
+            }
+
+            if (drawable >= 5)
+                return candidate;
+
+            // Fallback for symbol-only fonts whose FontMap doesn't cover standard Latin letters
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in FontMap)
+            {
+                if (c != ' ' && _glyphs.TryGetValue(c, out HersheyGlyph? g) && g.Segments.Count > 0)
+                {
+                    if (sb.Length > 0) sb.Append(' ');
+                    sb.Append(c);
+                    if (sb.Length >= 48) break;
+                }
+            }
+
+            return sb.Length > 0 ? sb.ToString() : candidate;
+        }
 
         public HersheyFont(string name, int charCount, double height, string fontMap, IEnumerable<HersheyGlyph> glyphs)
         {
