@@ -8,6 +8,60 @@ Runs on **Windows, Linux, and macOS** via the cross-platform Avalonia GUI (`3DWr
 
 ---
 
+## Quick start
+
+Run these commands from the repository root. `.NET 8.0 SDK` is required.
+
+### Start the CLI application
+
+```bash
+# Show CLI info and the paths it uses
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- info
+
+# Print CLI usage (no arguments)
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj
+
+# Generate a dry-run G-code file
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- generate --text "Hello GRBL" --dry-run --output out.gcode
+
+# Simulate a G-code file
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- simulate out.gcode
+```
+
+### Start the GUI application
+
+The cross-platform Avalonia GUI is the GUI to use on Windows, Linux, and macOS:
+
+```bash
+dotnet run --project 3DWriter.Avalonia/3DWriter.Avalonia.csproj
+```
+
+After building, you can also run the built GUI directly:
+
+```powershell
+# Windows (Debug build)
+.\3DWriter.Avalonia\bin\Debug\net8.0\3DWriter.Avalonia.exe
+```
+
+```bash
+# Linux / macOS (Debug build)
+dotnet 3DWriter.Avalonia/bin/Debug/net8.0/3DWriter.Avalonia.dll
+```
+
+For a headless self-test that exercises the real generation path without opening a window:
+
+```bash
+dotnet run --project 3DWriter.Avalonia/3DWriter.Avalonia.csproj -- --selftest
+```
+
+The classic Windows Forms UI (`3DWriter`) is Windows-only and is not the cross-platform GUI:
+
+```powershell
+dotnet run --project 3DWriter\3DWriter.csproj
+```
+
+---
+
 ## Features
 
 ### 1. GRBL G-Code Generation & Machine Profile
