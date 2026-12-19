@@ -39,6 +39,8 @@ namespace _3DWriter
         private int _previewVersion = 0;
         private readonly ToolStripButton _btnFontGallery = new ToolStripButton("Font Gallery...") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnThemeToggle = new ToolStripButton("Dark Theme") { DisplayStyle = ToolStripItemDisplayStyle.Text, CheckOnClick = true };
+        private readonly ToolStripButton _btnInsertPageBreak = new ToolStripButton("Page Break") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnInsertPause = new ToolStripButton("Insert Pause") { DisplayStyle = ToolStripItemDisplayStyle.Text };
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
 
@@ -59,9 +61,14 @@ namespace _3DWriter
 
             _btnFontGallery.Click += (_, _) => ShowFontGallery();
             _btnThemeToggle.Click += (_, _) => ToggleTheme();
+            _btnInsertPageBreak.Click += (_, _) => InsertMarkerAtCaret("[PAGE BREAK]");
+            _btnInsertPause.Click += (_, _) => InsertPauseDialog();
             toolStrip1.Items.Add(new ToolStripSeparator());
             toolStrip1.Items.Add(_btnFontGallery);
             toolStrip1.Items.Add(_btnThemeToggle);
+            toolStrip1.Items.Add(new ToolStripSeparator());
+            toolStrip1.Items.Add(_btnInsertPageBreak);
+            toolStrip1.Items.Add(_btnInsertPause);
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -1399,6 +1406,73 @@ namespace _3DWriter
                 return false;
             }
             return true;
+        }
+
+        private void InsertMarkerAtCaret(string marker)
+        {
+            string text = tb_input.Text ?? string.Empty;
+            int caret = Math.Clamp(tb_input.SelectionStart, 0, text.Length);
+            string insertion = $"\r\n{marker}\r\n";
+            tb_input.Text = text.Insert(caret, insertion);
+            tb_input.SelectionStart = caret + insertion.Length;
+            tb_input.SelectionLength = 0;
+            tb_input.Focus();
+            render_stuff(false);
+        }
+
+        private void InsertPauseDialog()
+        {
+            bool dark = _btnThemeToggle.Checked;
+            using var dlg = new Form
+            {
+                Text = "Insert Machine Pause / Stop",
+                Width = 360,
+                Height = 165,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = dark ? Color.FromArgb(30, 30, 30) : SystemColors.Control,
+                ForeColor = dark ? Color.FromArgb(234, 234, 234) : SystemColors.ControlText
+            };
+
+            var info = new Label
+            {
+                Text = "Leave blank for M0 (machine stops until Resume in UGS),\nor enter seconds (e.g. 5) for a timed pause (G4 P5):",
+                Location = new Point(12, 12),
+                Width = 320,
+                Height = 36
+            };
+            var secBox = new TextBox
+            {
+                Location = new Point(12, 54),
+                Width = 320,
+                BackColor = dark ? Color.FromArgb(45, 45, 48) : SystemColors.Window,
+                ForeColor = dark ? Color.FromArgb(234, 234, 234) : SystemColors.ControlText
+            };
+            var okBtn = new Button { Text = "Insert", DialogResult = DialogResult.OK, Location = new Point(170, 88), Width = 76 };
+            var cancelBtn = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(256, 88), Width = 76 };
+            dlg.AcceptButton = okBtn;
+            dlg.CancelButton = cancelBtn;
+            dlg.Controls.AddRange(new Control[] { info, secBox, okBtn, cancelBtn });
+
+            if (dlg.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            string raw = (secBox.Text ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(raw))
+            {
+                InsertMarkerAtCaret("[PAUSE]");
+                return;
+            }
+
+            if (!double.TryParse(raw.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) || sec <= 0)
+            {
+                MessageBox.Show("Enter a positive number of seconds, or leave blank for M0 stop.", "Invalid Pause", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            InsertMarkerAtCaret($"[PAUSE {sec.ToString("0.###", CultureInfo.InvariantCulture)}]");
         }
 
         private void ShowFontGallery()

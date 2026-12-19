@@ -314,10 +314,17 @@ namespace _3DWriter.Core
 
                 string para = paragraphs[pIdx];
                 int lineNumber = pIdx + 1;
+                string trimmedPara = para.Trim();
 
-                if (para.Trim().Equals("[PAGE BREAK]", StringComparison.OrdinalIgnoreCase))
+                if (trimmedPara.Equals("[PAGE BREAK]", StringComparison.OrdinalIgnoreCase))
                 {
                     FlushPage();
+                    continue;
+                }
+
+                if (TryParsePauseMarker(trimmedPara, out double? pauseSeconds))
+                {
+                    currentPagePolylines.Add(PlotPolyline.CreatePause(lineNumber, pauseSeconds));
                     continue;
                 }
 
@@ -567,6 +574,35 @@ namespace _3DWriter.Core
             {
                 line.RemoveAt(line.Count - 1);
             }
+        }
+
+        private static bool TryParsePauseMarker(string trimmedLine, out double? pauseSeconds)
+        {
+            pauseSeconds = null;
+            if (string.IsNullOrEmpty(trimmedLine))
+                return false;
+
+            if (trimmedLine.Equals("[PAUSE]", StringComparison.OrdinalIgnoreCase) ||
+                trimmedLine.Equals("[STOP]", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (trimmedLine.StartsWith("[PAUSE ", StringComparison.OrdinalIgnoreCase) &&
+                trimmedLine.EndsWith("]", StringComparison.Ordinal))
+            {
+                string inner = trimmedLine.Substring(7, trimmedLine.Length - 8).Trim();
+                if (inner.EndsWith("s", StringComparison.OrdinalIgnoreCase))
+                    inner = inner.Substring(0, inner.Length - 1).Trim();
+
+                if (double.TryParse(inner, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double sec) && sec > 0)
+                {
+                    pauseSeconds = sec;
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

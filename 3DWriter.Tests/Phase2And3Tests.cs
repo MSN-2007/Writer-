@@ -301,5 +301,30 @@ namespace _3DWriter.Tests
             Assert.False(layout.HasError);
             Assert.Equal(2, layout.Pages.Count);
         }
+
+        [Fact]
+        public void UserPauseMarkers_EmitM0AndTimedDwellInGCode()
+        {
+            HersheyFont font = LoadCursiveFont();
+            var profile = new MachineProfile();
+            var preset = new PagePreset();
+            var options = new GCodeGenerationOptions
+            {
+                Profile = profile,
+                DryRun = false
+            };
+
+            MultiPageGCodeResult res = PlotSessionService.Execute(
+                "Line A\n[PAUSE]\nLine B\n[PAUSE 3.5]\nLine C",
+                font,
+                preset,
+                options).GCodeResult;
+
+            Assert.True(res.Success);
+            Assert.Single(res.PageOutputs);
+            string gcode = res.PageOutputs[0].GCode;
+            Assert.Contains("M0 ; User stop/pause", gcode);
+            Assert.Contains("G4 P3.5 ; User pause", gcode);
+        }
     }
 }

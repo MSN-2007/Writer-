@@ -463,6 +463,25 @@ namespace _3DWriter.Core
 
             foreach (PlotPolyline poly in polylines)
             {
+                if (poly.IsPauseMarker)
+                {
+                    if (isPenDown)
+                    {
+                        AppendPenCommand(sb, penUp, dwell);
+                        isPenDown = false;
+                    }
+
+                    if (poly.PauseSeconds.HasValue && poly.PauseSeconds.Value > 0)
+                    {
+                        sb.AppendLine($"G4 P{FormatNum(poly.PauseSeconds.Value)} ; User pause");
+                    }
+                    else
+                    {
+                        sb.AppendLine("M0 ; User stop/pause");
+                    }
+                    continue;
+                }
+
                 if (poly.Points.Count < 2)
                     continue;
 
@@ -507,6 +526,9 @@ namespace _3DWriter.Core
 
             foreach (PlotPolyline poly in polylines)
             {
+                if (poly.IsPauseMarker)
+                    continue;
+
                 foreach (PlotPoint pt in poly.Points)
                 {
                     if (pt.X < -BoundsEpsilon || pt.X > pageW + BoundsEpsilon ||

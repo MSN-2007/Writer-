@@ -46,7 +46,8 @@ public sealed class MainWindow : Window
     private readonly CheckBox _findMatchCase = new() { Content = "Case", VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _findStatus = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
     private readonly Border _findBar = new() { IsVisible = false, Padding = new Thickness(4), BorderThickness = new Thickness(1), BorderBrush = Brushes.LightGray };
-    private readonly Button _insertPageBreak = new() { Content = "Insert Page Break", Padding = new Thickness(6, 2), FontSize = 11 };
+    private readonly Button _insertPageBreak = new() { Content = "Page Break", Padding = new Thickness(6, 2), FontSize = 11 };
+    private readonly Button _insertPause = new() { Content = "Pause", Padding = new Thickness(6, 2), FontSize = 11 };
     private readonly Button _toggleFind = new() { Content = "Find (Ctrl+F)", Padding = new Thickness(6, 2), FontSize = 11 };
 
     private readonly Slider _fontScale = new() { Minimum = 0.05, Maximum = 1.0, TickFrequency = 0.01, IsSnapToTickEnabled = true };
@@ -319,8 +320,10 @@ public sealed class MainWindow : Window
         };
         header.Children.Add(new TextBlock { Text = "Text Input", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold });
         _insertPageBreak.Click += (_, _) => InsertPageBreakAtCaret();
+        _insertPause.Click += async (_, _) => await InsertPauseDialogAsync();
         _toggleFind.Click += (_, _) => ToggleFindBar(!_findBar.IsVisible);
         header.Children.Add(_insertPageBreak);
+        header.Children.Add(_insertPause);
         header.Children.Add(_toggleFind);
         Grid.SetRow(header, 0);
         leftGrid.Children.Add(header);
@@ -1369,14 +1372,74 @@ public sealed class MainWindow : Window
 
     private void InsertPageBreakAtCaret()
     {
+        InsertMarkerAtCaret("[PAGE BREAK]", "Inserted [PAGE BREAK] marker. Content after it starts on the next page.");
+    }
+
+    private void InsertMarkerAtCaret(string marker, string statusMessage)
+    {
         string text = _input.Text ?? string.Empty;
         int caret = Math.Clamp(_input.CaretIndex, 0, text.Length);
-        const string marker = "\n[PAGE BREAK]\n";
-        _input.Text = text.Insert(caret, marker);
-        _input.CaretIndex = caret + marker.Length;
+        string insertion = $"\n{marker}\n";
+        _input.Text = text.Insert(caret, insertion);
+        _input.CaretIndex = caret + insertion.Length;
         _input.Focus();
         GeneratePreview();
-        SetStatus("Inserted [PAGE BREAK] marker. Content after it starts on the next page.");
+        SetStatus(statusMessage);
+    }
+
+    private async Task InsertPauseDialogAsync()
+    {
+        var secBox = new TextBox { Watermark = "Leave blank for M0 stop, or seconds (e.g. 5)" };
+        var okBtn = new Button { Content = "Insert", IsDefault = true };
+        var cancelBtn = new Button { Content = "Cancel", IsCancel = true };
+        var dlg = new Window
+        {
+            Title = "Insert Machine Pause / Stop",
+            Width = 380,
+            Height = 165,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(12),
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = "Blank = M0 (stops machine until Resume in UGS), or enter seconds for G4 P:", TextWrapping = TextWrapping.Wrap },
+                    secBox,
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { cancelBtn, okBtn }
+                    }
+                }
+            }
+        };
+
+        string? result = null;
+        okBtn.Click += (_, _) => { result = secBox.Text ?? string.Empty; dlg.Close(); };
+        cancelBtn.Click += (_, _) => dlg.Close();
+        await dlg.ShowDialog(this);
+        if (result == null)
+            return;
+
+        string raw = result.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            InsertMarkerAtCaret("[PAUSE]", "Inserted [PAUSE] (M0 stop until Resume in UGS).");
+            return;
+        }
+
+        if (double.TryParse(raw.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) && sec > 0)
+        {
+            string marker = $"[PAUSE {sec.ToString("0.###", CultureInfo.InvariantCulture)}]";
+            InsertMarkerAtCaret(marker, $"Inserted {marker} (G4 P{sec:0.###} timed pause).");
+        }
+        else
+        {
+            SetStatus("Invalid pause duration; enter positive seconds or leave blank for M0.");
+        }
     }
 
     private void BuildFindBar()

@@ -29,13 +29,17 @@ namespace _3DWriter.Core
             int sourceLineNumber,
             int sourceColumnNumber,
             char sourceChar,
-            string sourceLabel)
+            string sourceLabel,
+            bool isPauseMarker = false,
+            double? pauseSeconds = null)
         {
             Points = points;
             SourceLineNumber = sourceLineNumber;
             SourceColumnNumber = sourceColumnNumber;
             SourceChar = sourceChar;
             SourceLabel = sourceLabel;
+            IsPauseMarker = isPauseMarker;
+            PauseSeconds = pauseSeconds;
         }
 
         public IReadOnlyList<PlotPoint> Points { get; }
@@ -43,6 +47,23 @@ namespace _3DWriter.Core
         public int SourceColumnNumber { get; }
         public char SourceChar { get; }
         public string SourceLabel { get; }
+        public bool IsPauseMarker { get; }
+        public double? PauseSeconds { get; }
+
+        public static PlotPolyline CreatePause(int sourceLineNumber, double? pauseSeconds = null)
+        {
+            string label = pauseSeconds.HasValue
+                ? $"Line {sourceLineNumber} ([PAUSE {pauseSeconds.Value:0.###}])"
+                : $"Line {sourceLineNumber} ([PAUSE])";
+            return new PlotPolyline(
+                Array.Empty<PlotPoint>(),
+                sourceLineNumber,
+                1,
+                '\0',
+                label,
+                isPauseMarker: true,
+                pauseSeconds: pauseSeconds);
+        }
     }
 
     public sealed class BoundsCheckError
