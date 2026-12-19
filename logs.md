@@ -227,7 +227,7 @@
 
 ## Avalonia v2 Layout, Font Gallery, Dark/Light Theme, Pauses & UGS Integration
 **Date:** 2026-12-19
-**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`66/66` tests passed, NOT tested on physical hardware)
+**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`68/68` tests passed, NOT tested on physical hardware)
 
 ### Changes Implemented
 1. **Avalonia UI (`3DWriter.Avalonia/MainWindow.cs`, `PreviewControl.cs`, `FontGalleryWindow.cs`)**:
@@ -238,3 +238,6 @@
    - Added `[PAGE BREAK]`, `\f`, `[PAUSE]`, `[STOP]`, and `[PAUSE <seconds>]` markers, `GeneratePauseBreakCalibration`, and `UgsLauncher` (managed `jobs/` export + UGS launch).
 4. **Tests & Multi-Agent Docs (`3DWriter.Tests/Phase2And3Tests.cs`, `README.md`, `AGENTS.md`, `AGENT.md`)**:
    - Added tests for explicit page breaks, `\f`, `[PAUSE]` / `[PAUSE 3.5]`, `GeneratePauseBreakCalibration`, and `UgsLauncher`; updated docs with the direct Document -> UGS workflow and `--filter` parallel test commands.
+5. **UGS launch fix & tests**:
+   - `SendToUgs` now launches a combined M0-paused job when the export is split into multiple pages, so UGS does not stop after page 1.
+   - Added success-path and split-page tests using an injectable process launcher; suite is 68/68.

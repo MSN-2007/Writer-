@@ -90,17 +90,30 @@ namespace _3DWriter.Core
             bool singleFileWithM0,
             string? configuredUgsPath,
             string? jobsDir = null,
-            string? jobPrefix = null)
+            string? jobPrefix = null,
+            Func<ProcessStartInfo, bool>? launchProcess = null)
         {
             IReadOnlyList<string> files = SaveJobFiles(gcode, singleFileWithM0, jobsDir, jobPrefix);
-            string primaryFile = files[0];
-            return LaunchWithGCode(primaryFile, configuredUgsPath, files);
+            string launchFile = files[0];
+            if (files.Count > 1 && !singleFileWithM0)
+            {
+                // UGS opens one job at a time. Send the complete M0-paused job so a
+                // multi-page export cannot stop after the first page.
+                string dir = Path.GetDirectoryName(launchFile) ?? Directory.GetCurrentDirectory();
+                launchFile = Path.Combine(
+                    dir,
+                    Path.GetFileNameWithoutExtension(launchFile) + "_combined.gcode");
+                File.WriteAllText(launchFile, gcode.CombinedGCodeWithM0, Encoding.ASCII);
+                files = new[] { launchFile };
+            }
+            return LaunchWithGCode(launchFile, configuredUgsPath, files, launchProcess);
         }
 
         public static UgsLaunchResult LaunchWithGCode(
             string gcodeFilePath,
             string? configuredUgsPath,
-            IReadOnlyList<string>? allFiles = null)
+            IReadOnlyList<string>? allFiles = null,
+            Func<ProcessStartInfo, bool>? launchProcess = null)
         {
             IReadOnlyList<string> files = allFiles ?? new[] { gcodeFilePath };
             string? exe = ResolveUgsExecutable(configuredUgsPath);
@@ -140,7 +153,21 @@ namespace _3DWriter.Core
                     };
                 }
 
-                Process.Start(psi);
+                bool launched = launchProcess is null
+                    ? Process.Start(psi) is not null
+                    : launchProcess(psi);
+                if (!launched)
+                {
+                    return new UgsLaunchResult
+                    {
+                        Success = false,
+                        JobFilePath = gcodeFilePath,
+                        ExecutablePath = exe,
+                        GeneratedFiles = files,
+                        Message = $"Prepared job at '{gcodeFilePath}', but UGS ({exe}) did not start."
+                    };
+                }
+
                 return new UgsLaunchResult
                 {
                     Success = true,

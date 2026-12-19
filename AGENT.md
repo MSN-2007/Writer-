@@ -3,7 +3,7 @@
 ## Project Overview
 This repository is a clean `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) modified into a **GRBL Pen-Plotter Handwriting Generator** targeting an Arduino Uno + CNC shield + A4988 core-XY style pen plotter with an SG90 servo pen lift.
 
-All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dark/Light theme, `[PAUSE]`/`[PAGE BREAK]` markers, and UGS auto-launch/calibration are implemented and verified by automated core-level unit tests (66/66 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated UI tests.
+All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dark/Light theme, `[PAUSE]`/`[PAGE BREAK]` markers, and UGS auto-launch/calibration are implemented and verified by automated core-level unit tests (68/68 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated UI tests.
 
 ## Repository Structure
 - `3DWriter.sln`: Root solution referencing the app and test project.

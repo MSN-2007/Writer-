@@ -35,7 +35,7 @@ You don't need to manually save or manage `.gcode` files to plot:
 2. **Choose or save a Preset** (page size, margins, font via **Font Gallery...**, scale, ruled line pitch).
 3. **Add pauses or page breaks** using **Page Break** (`[PAGE BREAK]`) or **Insert Pause** (`[PAUSE]` for `M0` stop until Resume in UGS, or `[PAUSE 5]` for `G4 P5`).
 4. **Calibrate Pause/Break** via **Calibrate Pause/Break** (preview, simulate, or send directly to UGS with **Dry run** enabled first; customize `PauseCommand`, `PageBreakCommand`, and `UgsExecutablePath` in **Machine Profile...**).
-5. Click **Send to UGS** — `3DWriter` automatically writes the managed job `.gcode` under `jobs/` and launches Universal G-code Sender with it loaded.
+5. Click **Send to UGS** — `3DWriter` automatically writes the managed job `.gcode` under `jobs/` and launches Universal G-code Sender with it loaded. Multi-page exports are sent as a combined M0-paused job so UGS does not stop after page 1.
 
 ### Start the GUI application
 

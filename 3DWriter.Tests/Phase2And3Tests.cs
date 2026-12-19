@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using DocumentFormat.OpenXml;
@@ -368,12 +369,98 @@ namespace _3DWriter.Tests
 
                 Assert.NotEmpty(launch.GeneratedFiles);
                 Assert.True(File.Exists(launch.JobFilePath));
-                Assert.Contains("Hello UGS", File.ReadAllText(launch.JobFilePath).Contains("G92 X0 Y0") ? "Hello UGS" : "");
+                Assert.Contains("G92 X0 Y0", File.ReadAllText(launch.JobFilePath));
+                Assert.Contains("Hello UGS", File.ReadAllText(launch.JobFilePath));
+                Assert.False(launch.Success);
             }
             finally
             {
                 if (Directory.Exists(tempJobs))
                     Directory.Delete(tempJobs, true);
+            }
+        }
+
+        [Fact]
+        public void UgsLauncher_LaunchWithGCode_SuccessPathUsesResolvedExecutable()
+        {
+            string temp = Path.Combine(Path.GetTempPath(), "3dwriter_ugs_launch_test_" + Guid.NewGuid().ToString("N"));
+            string gcode = Path.Combine(temp, "job.gcode");
+            string fakeUgs = Path.Combine(temp, "fake-ugs.exe");
+            Directory.CreateDirectory(temp);
+            File.WriteAllText(gcode, "G21\nG92 X0 Y0\n");
+            File.WriteAllText(fakeUgs, string.Empty);
+            try
+            {
+                ProcessStartInfo? captured = null;
+                UgsLaunchResult result = UgsLauncher.LaunchWithGCode(
+                    gcode,
+                    fakeUgs,
+                    new[] { gcode },
+                    psi =>
+                    {
+                        captured = psi;
+                        return true;
+                    });
+
+                Assert.True(result.Success);
+                Assert.Equal(fakeUgs, result.ExecutablePath);
+                Assert.NotNull(captured);
+                Assert.Equal(fakeUgs, captured!.FileName);
+                Assert.Contains(gcode, captured.Arguments);
+                Assert.Contains("Sent 1", result.Message);
+            }
+            finally
+            {
+                if (Directory.Exists(temp))
+                    Directory.Delete(temp, true);
+            }
+        }
+
+        [Fact]
+        public void UgsLauncher_SplitMultiPageSendsCombinedJobToUgs()
+        {
+            var gcode = new MultiPageGCodeResult
+            {
+                Success = true,
+                PageOutputs = new[]
+                {
+                    new PageGCodeOutput { PageNumber = 1, GCode = "G21\nG92 X0 Y0\nG1 X10 Y10\n" },
+                    new PageGCodeOutput { PageNumber = 2, GCode = "G1 X20 Y20\n" }
+                },
+                CombinedGCodeWithM0 = "G21\nG92 X0 Y0\nG1 X10 Y10\nM0\nG1 X20 Y20\n"
+            };
+
+            string temp = Path.Combine(Path.GetTempPath(), "3dwriter_ugs_split_test_" + Guid.NewGuid().ToString("N"));
+            string fakeUgs = Path.Combine(temp, "fake-ugs.exe");
+            Directory.CreateDirectory(temp);
+            File.WriteAllText(fakeUgs, string.Empty);
+            try
+            {
+                ProcessStartInfo? captured = null;
+                UgsLaunchResult result = UgsLauncher.SendToUgs(
+                    gcode,
+                    singleFileWithM0: false,
+                    configuredUgsPath: fakeUgs,
+                    jobsDir: temp,
+                    jobPrefix: "split_job",
+                    launchProcess: psi =>
+                    {
+                        captured = psi;
+                        return true;
+                    });
+
+                Assert.True(result.Success);
+                Assert.EndsWith("_combined.gcode", result.JobFilePath);
+                Assert.Single(result.GeneratedFiles);
+                Assert.True(File.Exists(result.JobFilePath));
+                Assert.Contains("M0", File.ReadAllText(result.JobFilePath));
+                Assert.NotNull(captured);
+                Assert.Contains(result.JobFilePath, captured!.Arguments);
+            }
+            finally
+            {
+                if (Directory.Exists(temp))
+                    Directory.Delete(temp, true);
             }
         }
     }
