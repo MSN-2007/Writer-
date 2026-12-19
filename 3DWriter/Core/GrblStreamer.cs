@@ -34,6 +34,23 @@ namespace _3DWriter.Core
                 DtrEnable = true
             };
             _port.Open();
+            WaitForGrblBoot();
+        }
+
+        private void WaitForGrblBoot()
+        {
+            // Opening a serial port with DTR high resets Arduino Uno; wait for GRBL's startup banner (~1.8-2.2s).
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 2800)
+            {
+                string? line = ReadLine(250);
+                if (line != null && line.IndexOf("Grbl", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Thread.Sleep(150);
+                    break;
+                }
+            }
+            _port.DiscardInBuffer();
         }
 
         public static string[] ListPorts()
