@@ -19,6 +19,9 @@ namespace _3DWriter.Core
         public string PenUpCommand { get; set; } = "M3 S300";
         public string PenDownCommand { get; set; } = "M3 S650";
         public double PenMoveWaitSeconds { get; set; } = 0.3;
+        public string PauseCommand { get; set; } = "M0";
+        public string PageBreakCommand { get; set; } = "M0";
+        public string UgsExecutablePath { get; set; } = string.Empty;
 
         public bool InvertX { get; set; } = false;
         public bool InvertY { get; set; } = false;
@@ -51,6 +54,9 @@ namespace _3DWriter.Core
                 PenUpCommand = PenUpCommand,
                 PenDownCommand = PenDownCommand,
                 PenMoveWaitSeconds = PenMoveWaitSeconds,
+                PauseCommand = PauseCommand,
+                PageBreakCommand = PageBreakCommand,
+                UgsExecutablePath = UgsExecutablePath,
                 InvertX = InvertX,
                 InvertY = InvertY,
                 SwapXY = SwapXY,
@@ -94,6 +100,9 @@ namespace _3DWriter.Core
             if (string.IsNullOrWhiteSpace(PenUpCommand)) PenUpCommand = "M3 S300";
             if (string.IsNullOrWhiteSpace(PenDownCommand)) PenDownCommand = "M3 S650";
             if (PenMoveWaitSeconds < 0) PenMoveWaitSeconds = 0.0;
+            if (string.IsNullOrWhiteSpace(PauseCommand)) PauseCommand = "M0";
+            if (string.IsNullOrWhiteSpace(PageBreakCommand)) PageBreakCommand = "M0";
+            UgsExecutablePath ??= string.Empty;
             if (DefaultTravelSpeedMmPerSec <= 0) DefaultTravelSpeedMmPerSec = 120.0;
             if (DefaultDrawSpeedMmPerSec <= 0) DefaultDrawSpeedMmPerSec = 50.0;
             if (CollinearToleranceMm < 0) CollinearToleranceMm = 0.05;

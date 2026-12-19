@@ -222,3 +222,19 @@
    - Updated `scripts/verify.ps1` to support Windows, Linux, and macOS automatically.
 3. **Docs (`README.md`)**:
    - Added cross-platform run instructions for `3DWriter.Avalonia`, `3DWriter.Cli`, and Windows `3DWriter`.
+
+---
+
+## Avalonia v2 Layout, Font Gallery, Dark/Light Theme, Pauses & UGS Integration
+**Date:** 2026-12-19
+**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`66/66` tests passed, NOT tested on physical hardware)
+
+### Changes Implemented
+1. **Avalonia UI (`3DWriter.Avalonia/MainWindow.cs`, `PreviewControl.cs`, `FontGalleryWindow.cs`)**:
+   - Rebuilt into the 3-column layout matching WinForms v1, wired preset selection + Save/Delete + `RuledLinePitchMm` + `AppSettings.LastPresetName`, added `Find (Ctrl+F)`, `Page Break` (`[PAGE BREAK]`), `Pause` (`[PAUSE]` / `[PAUSE N]`), `Font Gallery...`, `Dark Theme` / `Light Theme` toggle, `Send to UGS (Auto)`, and `Calibrate Pause/Break`.
+2. **WinForms v1 (`3DWriter/Form1.cs`, `FontGalleryForm.cs`, `MachineProfileForm.cs`)**:
+   - Added `Font Gallery...`, `Dark Theme` / `Light Theme` toggle, `Page Break`, `Insert Pause`, `Calibrate Pause/Break`, and `Send to UGS` toolbar buttons, plus `PauseCommand`, `PageBreakCommand`, and `UgsExecutablePath` in `MachineProfileForm`.
+3. **Core & UGS (`Core/PlotTypes.cs`, `Core/TextLayoutEngine.cs`, `Core/GCodeGenerator.cs`, `Core/MachineProfile.cs`, `Core/UgsLauncher.cs`, `Core/AppSettings.cs`)**:
+   - Added `[PAGE BREAK]`, `\f`, `[PAUSE]`, `[STOP]`, and `[PAUSE <seconds>]` markers, `GeneratePauseBreakCalibration`, and `UgsLauncher` (managed `jobs/` export + UGS launch).
+4. **Tests & Multi-Agent Docs (`3DWriter.Tests/Phase2And3Tests.cs`, `README.md`, `AGENTS.md`, `AGENT.md`)**:
+   - Added tests for explicit page breaks, `\f`, `[PAUSE]` / `[PAUSE 3.5]`, `GeneratePauseBreakCalibration`, and `UgsLauncher`; updated docs with the direct Document -> UGS workflow and `--filter` parallel test commands.

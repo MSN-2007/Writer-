@@ -32,6 +32,10 @@ public sealed class MainWindow : Window
     private IReadOnlyList<DocumentTable> _importedTables = Array.Empty<DocumentTable>();
     private int _pageIndex;
     private bool _suppressEvents;
+    private readonly List<int> _findMatches = new();
+    private int _findCurrent = -1;
+    private string _findQuery = string.Empty;
+    private StringComparison _findComparison = StringComparison.Ordinal;
 
     // Top bar
     private readonly ComboBox _fontBox = new() { Width = 140 };
@@ -94,8 +98,10 @@ public sealed class MainWindow : Window
     private readonly CheckBox _drawTables = new() { Content = "Draw tables" };
     private readonly CheckBox _drawEquations = new() { Content = "Draw equations" };
     private readonly Button _generateGCodeBtn = new() { Content = "Generate GCode", Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly Button _sendToUgsBtn = new() { Content = "Send to UGS (Auto)", Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _simulateBtn = new() { Content = "Simulate GCode", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _calibrationBtn = new() { Content = "Calibration Page", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly Button _calPauseBtn = new() { Content = "Calibrate Pause/Break", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
 
     // Bottom status bar
     private readonly TextBlock _statusFont = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -539,6 +545,9 @@ public sealed class MainWindow : Window
         extraChecks.Children.Add(_drawEquations);
         right.Children.Add(extraChecks);
 
+        _sendToUgsBtn.Click += (_, _) => SendCurrentToUgs();
+        right.Children.Add(_sendToUgsBtn);
+
         _generateGCodeBtn.Click += async (_, _) => await GenerateAndExportGCodeAsync();
         right.Children.Add(_generateGCodeBtn);
 
@@ -552,6 +561,9 @@ public sealed class MainWindow : Window
         bottomBtns.Children.Add(_simulateBtn);
         bottomBtns.Children.Add(_calibrationBtn);
         right.Children.Add(bottomBtns);
+
+        _calPauseBtn.Click += (_, _) => GeneratePauseBreakCalibrationPreview();
+        right.Children.Add(_calPauseBtn);
 
         return rightScroll;
     }
@@ -1133,6 +1145,9 @@ public sealed class MainWindow : Window
         var maxWBox = new TextBox { Text = _profile.MaxMachineWidthMm.ToString("0.###", CultureInfo.InvariantCulture) };
         var maxDBox = new TextBox { Text = _profile.MaxMachineDepthMm.ToString("0.###", CultureInfo.InvariantCulture) };
         var tolBox = new TextBox { Text = _profile.CollinearToleranceMm.ToString("0.###", CultureInfo.InvariantCulture) };
+        var pauseBox = new TextBox { Text = _profile.PauseCommand };
+        var breakBox = new TextBox { Text = _profile.PageBreakCommand };
+        var ugsBox = new TextBox { Text = _profile.UgsExecutablePath, Watermark = "Optional path to ugsplatform64.exe" };
         var negCheck = new CheckBox { Content = "Allow negative travel (only if GRBL machine allows < 0)", IsChecked = _profile.AllowNegativeTravel };
         var saveBtn = new Button { Content = "Save Profile", IsDefault = true };
         var cancelBtn = new Button { Content = "Cancel", IsCancel = true };
@@ -1147,6 +1162,9 @@ public sealed class MainWindow : Window
                 MakeRow("Max Width (mm)", maxWBox),
                 MakeRow("Max Depth (mm)", maxDBox),
                 MakeRow("Collinear Tol (mm)", tolBox),
+                MakeRow("Pause Cmd", pauseBox),
+                MakeRow("Page Break Cmd", breakBox),
+                MakeRow("UGS Path", ugsBox),
                 negCheck,
                 new StackPanel
                 {
@@ -1162,8 +1180,8 @@ public sealed class MainWindow : Window
         var dlg = new Window
         {
             Title = "Machine Profile",
-            Width = 440,
-            Height = 280,
+            Width = 480,
+            Height = 390,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = stack
         };
@@ -1175,6 +1193,9 @@ public sealed class MainWindow : Window
             _profile.MaxMachineWidthMm = Math.Max(10, Parse(maxWBox.Text, _profile.MaxMachineWidthMm));
             _profile.MaxMachineDepthMm = Math.Max(10, Parse(maxDBox.Text, _profile.MaxMachineDepthMm));
             _profile.CollinearToleranceMm = Math.Max(0, Parse(tolBox.Text, _profile.CollinearToleranceMm));
+            _profile.PauseCommand = string.IsNullOrWhiteSpace(pauseBox.Text) ? "M0" : pauseBox.Text.Trim();
+            _profile.PageBreakCommand = string.IsNullOrWhiteSpace(breakBox.Text) ? "M0" : breakBox.Text.Trim();
+            _profile.UgsExecutablePath = (ugsBox.Text ?? string.Empty).Trim();
             _profile.AllowNegativeTravel = negCheck.IsChecked == true;
             _profile.Normalize();
             _profile.Save();
@@ -1189,6 +1210,89 @@ public sealed class MainWindow : Window
             GeneratePreview();
             SetStatus($"Saved machine profile '{_profile.ProfileName}'.");
         }
+    }
+
+    private void SendCurrentToUgs()
+    {
+        GeneratePreview();
+        if (_gcode is null || !_gcode.Success)
+        {
+            SetStatus("Fix layout or bounds errors before sending to UGS.");
+            return;
+        }
+
+        UgsLaunchResult launch = UgsLauncher.SendToUgs(
+            _gcode,
+            _preset.SingleFileWithM0,
+            _profile.UgsExecutablePath);
+        SetStatus(launch.Message);
+    }
+
+    private void GeneratePauseBreakCalibrationPreview()
+    {
+        if (_font is null)
+            return;
+
+        SyncUiToCurrentState();
+        var options = new GCodeGenerationOptions
+        {
+            Profile = _profile,
+            PageWidthMm = _preset.PageWidthMm,
+            PageHeightMm = _preset.PageHeightMm,
+            OffsetXMm = _preset.MarginLeftMm,
+            OffsetYMm = _preset.MarginTopMm,
+            MarginRightMm = _preset.MarginRightMm,
+            MarginBottomMm = _preset.MarginBottomMm,
+            FontScale = Math.Max(0.05, _fontScale.Value),
+            TravelSpeedMmPerSec = _profile.DefaultTravelSpeedMmPerSec,
+            DrawSpeedMmPerSec = _profile.DefaultDrawSpeedMmPerSec,
+            DryRun = _dryRun.IsChecked == true,
+            FontName = _preset.FontName,
+            AppVersion = "2.0.0.0"
+        };
+
+        GCodeGenerationResult cal = GCodeGenerator.GeneratePauseBreakCalibration(_font, options);
+        if (!cal.Success)
+        {
+            SetStatus($"Pause/Break calibration error: {cal.BoundsError}");
+            return;
+        }
+
+        _layout = new PagedLayoutResult
+        {
+            Pages = new[]
+            {
+                new PageLayout
+                {
+                    PageNumber = 1,
+                    Polylines = cal.Polylines,
+                    LineCount = 3
+                }
+            },
+            OriginalPointCount = cal.OriginalPointCount,
+            SimplifiedPointCount = cal.SimplifiedPointCount,
+            EffectiveLinePitchMm = _preset.RuledLinePitchMm
+        };
+
+        _gcode = new MultiPageGCodeResult
+        {
+            Success = true,
+            PageOutputs = new[]
+            {
+                new PageGCodeOutput
+                {
+                    PageNumber = 1,
+                    GCode = cal.GCode
+                }
+            },
+            CombinedGCodeWithM0 = cal.GCode,
+            OriginalPointCount = cal.OriginalPointCount,
+            SimplifiedPointCount = cal.SimplifiedPointCount
+        };
+
+        _pageIndex = 0;
+        ShowPage();
+        SetStatus($"Pause & Break calibration ready (Pause='{_profile.PauseCommand}', Break='{_profile.PageBreakCommand}'). Click 'Send to UGS' or 'Simulate GCode'.");
     }
 
     private void ApplyAvaloniaTheme(bool dark)
@@ -1493,71 +1597,108 @@ public sealed class MainWindow : Window
         }
     }
 
-    private void UpdateFindStatus()
+    private void UpdateFindStatus(bool resetCurrent = true)
     {
-        string query = _findBox.Text ?? string.Empty;
-        string haystack = _input.Text ?? string.Empty;
-        if (string.IsNullOrEmpty(query))
+        RefreshFindMatches(resetCurrent);
+
+        if (_findMatches.Count == 0)
         {
-            _findStatus.Text = string.Empty;
+            _findStatus.Text = _findQuery.Length == 0 ? string.Empty : "0 matches";
             return;
         }
 
-        StringComparison cmp = _findMatchCase.IsChecked == true
+        _findStatus.Text = _findCurrent >= 0
+            ? $"Match {_findCurrent + 1} of {_findMatches.Count}"
+            : $"{_findMatches.Count} match(es)";
+    }
+
+    private void RefreshFindMatches(bool resetCurrent)
+    {
+        string query = _findBox.Text ?? string.Empty;
+        string haystack = _input.Text ?? string.Empty;
+        StringComparison comparison = _findMatchCase.IsChecked == true
             ? StringComparison.Ordinal
             : StringComparison.OrdinalIgnoreCase;
 
-        int count = 0;
+        if (resetCurrent || query != _findQuery || comparison != _findComparison)
+            _findCurrent = -1;
+
+        _findQuery = query;
+        _findComparison = comparison;
+        _findMatches.Clear();
+
+        if (query.Length == 0 || haystack.Length == 0)
+            return;
+
         int pos = 0;
-        while ((pos = haystack.IndexOf(query, pos, cmp)) >= 0)
+        while ((pos = haystack.IndexOf(query, pos, comparison)) >= 0)
         {
-            count++;
+            _findMatches.Add(pos);
             pos += query.Length;
         }
-
-        _findStatus.Text = count == 0 ? "0 matches" : $"{count} match(es)";
     }
 
     private void FindText(bool forward)
     {
-        string query = _findBox.Text ?? string.Empty;
-        string haystack = _input.Text ?? string.Empty;
-        if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(haystack))
+        if (string.IsNullOrEmpty(_findBox.Text) || string.IsNullOrEmpty(_input.Text))
         {
+            RefreshFindMatches(true);
             _findStatus.Text = "0 matches";
             return;
         }
 
-        StringComparison cmp = _findMatchCase.IsChecked == true
-            ? StringComparison.Ordinal
-            : StringComparison.OrdinalIgnoreCase;
+        RefreshFindMatches(false);
 
-        int matchIndex;
-        if (forward)
+        if (_findMatches.Count == 0)
         {
-            int start = Math.Clamp(Math.Max(_input.SelectionStart, _input.SelectionEnd), 0, haystack.Length);
-            matchIndex = haystack.IndexOf(query, start, cmp);
-            if (matchIndex < 0 && start > 0)
-                matchIndex = haystack.IndexOf(query, 0, cmp);
-        }
-        else
-        {
-            int start = Math.Clamp(Math.Min(_input.SelectionStart, _input.SelectionEnd) - 1, 0, haystack.Length - 1);
-            matchIndex = haystack.LastIndexOf(query, start, cmp);
-            if (matchIndex < 0)
-                matchIndex = haystack.LastIndexOf(query, haystack.Length - 1, cmp);
-        }
-
-        if (matchIndex < 0)
-        {
+            _findCurrent = -1;
             _findStatus.Text = "Not found";
             return;
         }
 
+        if (_findCurrent < 0)
+        {
+            int caret = Math.Clamp(_input.CaretIndex, 0, _input.Text.Length);
+            if (forward)
+            {
+                int next = _findMatches.FindIndex(match => match >= caret);
+                _findCurrent = next < 0 ? 0 : next;
+            }
+            else
+            {
+                int previous = _findMatches.FindLastIndex(match => match < caret);
+                _findCurrent = previous < 0 ? _findMatches.Count - 1 : previous;
+            }
+        }
+        else
+        {
+            _findCurrent = forward
+                ? (_findCurrent + 1) % _findMatches.Count
+                : (_findCurrent - 1 + _findMatches.Count) % _findMatches.Count;
+        }
+
+        int matchIndex = _findMatches[_findCurrent];
         _input.SelectionStart = matchIndex;
-        _input.SelectionEnd = matchIndex + query.Length;
-        _input.CaretIndex = matchIndex + query.Length;
+        _input.SelectionEnd = matchIndex;
+        _input.CaretIndex = matchIndex;
         _input.Focus();
-        UpdateFindStatus();
+        ScrollInputToMatch(matchIndex);
+        UpdateFindStatus(false);
+    }
+
+    private void ScrollInputToMatch(int matchIndex)
+    {
+        string text = _input.Text ?? string.Empty;
+        matchIndex = Math.Clamp(matchIndex, 0, text.Length);
+        int line = 0;
+        for (int i = 0; i < matchIndex; i++)
+        {
+            if (text[i] == '\n')
+                line++;
+        }
+
+        int lineCount = text.Split('\n').Length;
+        if (lineCount > 0)
+            _input.ScrollToLine(Math.Clamp(line, 0, lineCount - 1));
     }
 }

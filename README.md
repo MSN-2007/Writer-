@@ -28,6 +28,15 @@ dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- generate --text "Hello 
 dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- simulate out.gcode
 ```
 
+### Direct Workflow (Document -> Settings/Pauses -> UGS)
+
+You don't need to manually save or manage `.gcode` files to plot:
+1. **Open** a `.pdf`, `.docx`, or `.txt` file (or type text directly).
+2. **Choose or save a Preset** (page size, margins, font via **Font Gallery...**, scale, ruled line pitch).
+3. **Add pauses or page breaks** using **Page Break** (`[PAGE BREAK]`) or **Insert Pause** (`[PAUSE]` for `M0` stop until Resume in UGS, or `[PAUSE 5]` for `G4 P5`).
+4. **Calibrate Pause/Break** via **Calibrate Pause/Break** (preview, simulate, or send directly to UGS with **Dry run** enabled first; customize `PauseCommand`, `PageBreakCommand`, and `UgsExecutablePath` in **Machine Profile...**).
+5. Click **Send to UGS** — `3DWriter` automatically writes the managed job `.gcode` under `jobs/` and launches Universal G-code Sender with it loaded.
+
 ### Start the GUI application
 
 The cross-platform Avalonia GUI is the GUI to use on Windows, Linux, and macOS:
@@ -59,6 +68,10 @@ The classic Windows Forms UI (`3DWriter`) is Windows-only and is not the cross-p
 ```powershell
 dotnet run --project 3DWriter\3DWriter.csproj
 ```
+
+### Themes
+
+The Avalonia GUI includes a light/dark toggle in the top-right of the font bar. The selected theme is saved in `app_settings.json` and restored on the next launch. The toggle label shows the theme you are switching to.
 
 ---
 

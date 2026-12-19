@@ -18,6 +18,9 @@ namespace _3DWriter
         private TextBox _tbPenUp = null!;
         private TextBox _tbPenDown = null!;
         private TextBox _tbPenWait = null!;
+        private TextBox _tbPauseCmd = null!;
+        private TextBox _tbPageBreakCmd = null!;
+        private TextBox _tbUgsPath = null!;
         private CheckBox _chkInvertX = null!;
         private CheckBox _chkInvertY = null!;
         private CheckBox _chkSwapXY = null!;
@@ -42,7 +45,7 @@ namespace _3DWriter
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(490, 535);
+            ClientSize = new Size(490, 620);
 
             var banner = new Label
             {
@@ -67,6 +70,9 @@ namespace _3DWriter
             _tbPenUp = AddRow("Pen Up Command", ref y, rowH, 130, "placeholder (e.g. M3 S300 or M5)");
             _tbPenDown = AddRow("Pen Down Command", ref y, rowH, 130, "placeholder (e.g. M3 S650)");
             _tbPenWait = AddRow("Pen Move Wait (G4 P)", ref y, rowH, 80, "seconds (default 0.3)");
+            _tbPauseCmd = AddRow("UGS Pause Command", ref y, rowH, 130, "default M0 (or G4 P5)");
+            _tbPageBreakCmd = AddRow("UGS Page Break Cmd", ref y, rowH, 130, "default M0 (paper swap)");
+            _tbUgsPath = AddRow("UGS Executable Path", ref y, rowH, 260, "optional");
             _tbTravelSpeed = AddRow("Default Travel Speed", ref y, rowH, 80, "mm/sec");
             _tbDrawSpeed = AddRow("Default Draw Speed", ref y, rowH, 80, "mm/sec");
             _tbCollinearTol = AddRow("Collinear Merge Tol", ref y, rowH, 80, "mm (default 0.05)");
@@ -179,6 +185,9 @@ namespace _3DWriter
             _tbPenUp.Text = p.PenUpCommand;
             _tbPenDown.Text = p.PenDownCommand;
             _tbPenWait.Text = p.PenMoveWaitSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            _tbPauseCmd.Text = p.PauseCommand;
+            _tbPageBreakCmd.Text = p.PageBreakCommand;
+            _tbUgsPath.Text = p.UgsExecutablePath;
             _tbTravelSpeed.Text = p.DefaultTravelSpeedMmPerSec.ToString("0.###", CultureInfo.InvariantCulture);
             _tbDrawSpeed.Text = p.DefaultDrawSpeedMmPerSec.ToString("0.###", CultureInfo.InvariantCulture);
             _tbCollinearTol.Text = p.CollinearToleranceMm.ToString("0.###", CultureInfo.InvariantCulture);
@@ -216,6 +225,9 @@ namespace _3DWriter
             _workingCopy.PenUpCommand = _tbPenUp.Text.Trim();
             _workingCopy.PenDownCommand = _tbPenDown.Text.Trim();
             _workingCopy.PenMoveWaitSeconds = penWait;
+            _workingCopy.PauseCommand = string.IsNullOrWhiteSpace(_tbPauseCmd.Text) ? "M0" : _tbPauseCmd.Text.Trim();
+            _workingCopy.PageBreakCommand = string.IsNullOrWhiteSpace(_tbPageBreakCmd.Text) ? "M0" : _tbPageBreakCmd.Text.Trim();
+            _workingCopy.UgsExecutablePath = (_tbUgsPath.Text ?? string.Empty).Trim();
             _workingCopy.DefaultTravelSpeedMmPerSec = travelSpeed;
             _workingCopy.DefaultDrawSpeedMmPerSec = drawSpeed;
             _workingCopy.CollinearToleranceMm = tol;

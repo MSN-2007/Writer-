@@ -304,7 +304,8 @@ namespace _3DWriter.Core
                 {
                     sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
                     sb.AppendLine($"; Swap paper for Page {pIdx + 2} of {pages.Count}, then resume");
-                    sb.AppendLine("M0");
+                    string pageBreakCmd = string.IsNullOrWhiteSpace(options.Profile.PageBreakCommand) ? "M0" : options.Profile.PageBreakCommand.Trim();
+                    sb.AppendLine(pageBreakCmd);
                     sb.AppendLine("G92 X0 Y0");
                     AppendPenCommand(sb, penUp, dwell);
                 }
@@ -411,6 +412,62 @@ namespace _3DWriter.Core
             };
         }
 
+        public static GCodeGenerationResult GeneratePauseBreakCalibration(HersheyFont font, GCodeGenerationOptions options)
+        {
+            if (font == null) throw new ArgumentNullException(nameof(font));
+            if (options == null) throw new ArgumentNullException(nameof(options));
+
+            var preset = new PagePreset
+            {
+                PageWidthMm = options.PageWidthMm,
+                PageHeightMm = options.PageHeightMm,
+                MarginLeftMm = options.OffsetXMm,
+                MarginRightMm = options.MarginRightMm,
+                MarginTopMm = options.OffsetYMm,
+                MarginBottomMm = options.MarginBottomMm,
+                FontName = options.FontName,
+                FontScale = Math.Max(0.05, options.FontScale),
+                LineSpacingMm = Math.Max(2.0, options.LineSpacingUnits),
+                LetterSpacingUnits = options.LetterSpacingUnits,
+                HandwritingVariationPercent = 0,
+                VariationSeed = 1
+            };
+
+            string pauseCmd = string.IsNullOrWhiteSpace(options.Profile.PauseCommand) ? "M0" : options.Profile.PauseCommand.Trim();
+            string breakCmd = string.IsNullOrWhiteSpace(options.Profile.PageBreakCommand) ? "M0" : options.Profile.PageBreakCommand.Trim();
+            string calText =
+                $"1. BEFORE PAUSE ({pauseCmd})\n" +
+                "[PAUSE]\n" +
+                "2. AFTER PAUSE\n" +
+                "[PAGE BREAK]\n" +
+                $"3. AFTER PAGE BREAK ({breakCmd})";
+
+            PagedLayoutResult layout = TextLayoutEngine.LayoutText(calText, font, preset, options.Profile.CollinearToleranceMm);
+            if (layout.HasError)
+            {
+                return new GCodeGenerationResult { Success = false, BoundsError = layout.LayoutError };
+            }
+
+            MultiPageGCodeResult multi = GeneratePages(layout, options, buildCombinedWithM0: true, inputSummary: "Pause & Break Calibration");
+            if (!multi.Success)
+            {
+                return new GCodeGenerationResult { Success = false, BoundsError = multi.BoundsError };
+            }
+
+            var allPolylines = new List<PlotPolyline>();
+            foreach (PageLayout p in layout.Pages)
+                allPolylines.AddRange(p.Polylines);
+
+            return new GCodeGenerationResult
+            {
+                Success = true,
+                GCode = multi.CombinedGCodeWithM0,
+                Polylines = allPolylines,
+                OriginalPointCount = multi.OriginalPointCount,
+                SimplifiedPointCount = multi.SimplifiedPointCount
+            };
+        }
+
         private static void AppendHeader(
             StringBuilder sb,
             GCodeGenerationOptions options,
@@ -477,7 +534,8 @@ namespace _3DWriter.Core
                     }
                     else
                     {
-                        sb.AppendLine("M0 ; User stop/pause");
+                        string pauseCmd = string.IsNullOrWhiteSpace(profile.PauseCommand) ? "M0" : profile.PauseCommand.Trim();
+                        sb.AppendLine($"{pauseCmd} ; User stop/pause");
                     }
                     continue;
                 }

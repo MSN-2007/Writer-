@@ -199,6 +199,33 @@ namespace _3DWriter.Tests
         }
 
         [Fact]
+        public void AppSettings_DarkTheme_RoundTrips()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "3dwriter_theme_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string path = Path.Combine(tempDir, "app_settings.json");
+                var profile = new MachineProfile();
+
+                var settings = new AppSettings { DarkTheme = true };
+                settings.Save(path);
+
+                AppSettings loaded = AppSettings.LoadOrCreateDefault(profile, path);
+                Assert.True(loaded.DarkTheme);
+
+                settings.DarkTheme = false;
+                settings.Save(path);
+                loaded = AppSettings.LoadOrCreateDefault(profile, path);
+                Assert.False(loaded.DarkTheme);
+            }
+            finally
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Fact]
         public void AppSettings_PrivacyDefault_DoesNotPersistInputTextUnlessEnabled()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "3dwriter_priv_" + Guid.NewGuid().ToString("N"));

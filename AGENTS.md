@@ -4,12 +4,13 @@ This repository is a `.NET 8.0` Windows Forms fork of [boy1dr/3DWriter](https://
 
 ## 1. Repository Map & Data Flow
 ```
-  Input (.txt/.docx/.pdf or RichTextBox)
+  Input (.txt/.docx/.pdf or TextBox, with optional [PAGE BREAK] / [PAUSE] / [PAUSE N] markers)
     └─> DocumentImporter (size-capped, plain text + DOCX DocumentTables)
-          └─> CharacterFilter (removes emojis, Greek letters, unsupported glyphs)
-                └─> PlotSessionService / TextLayoutEngine (word-wrap, equations, tables, pagination)
-                      ├─> Offscreen Preview (debounced 300ms async Task.Run)
+          └─> CharacterFilter (removes emojis, Greek letters, unsupported glyphs; preserves \f)
+                └─> PlotSessionService / TextLayoutEngine (word-wrap, equations, tables, pagination, pauses)
+                      ├─> Preview (WinForms Form1 / Avalonia PreviewControl + FontGallery)
                       └─> GCodeGenerator (bounds check, AllowNegativeTravel, collinear merge, GRBL emit)
+                            ├─> UgsLauncher (auto-saves job under jobs/ and launches UGS)
                             └─> .gcode file(s) ──> GCodeSimulator (independent .gcode parser & metrics)
 ```
 
@@ -27,8 +28,11 @@ This repository is a `.NET 8.0` Windows Forms fork of [boy1dr/3DWriter](https://
 dotnet restore 3DWriter.sln --locked-mode
 dotnet build 3DWriter.sln --no-restore --configuration Debug
 dotnet test 3DWriter.sln --no-build --configuration Debug --verbosity minimal
+# Fast targeted test runs for parallel agents:
+dotnet test 3DWriter.sln --no-build --filter "FullyQualifiedName~Phase2And3Tests"
+dotnet test 3DWriter.sln --no-build --filter "FullyQualifiedName~GCodeGeneratorTests"
 dotnet format 3DWriter.sln --no-restore --verify-no-changes
-pwsh scripts/verify.ps1
+pwsh scripts/verify.ps1 -Release -SkipFormat
 # After collecting coverage:
 pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 ```

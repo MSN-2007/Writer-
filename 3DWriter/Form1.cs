@@ -41,6 +41,8 @@ namespace _3DWriter
         private readonly ToolStripButton _btnThemeToggle = new ToolStripButton("Dark Theme") { DisplayStyle = ToolStripItemDisplayStyle.Text, CheckOnClick = true };
         private readonly ToolStripButton _btnInsertPageBreak = new ToolStripButton("Page Break") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnInsertPause = new ToolStripButton("Insert Pause") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnCalibratePause = new ToolStripButton("Calibrate Pause/Break") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnSendToUgs = new ToolStripButton("Send to UGS") { DisplayStyle = ToolStripItemDisplayStyle.Text };
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
 
@@ -63,12 +65,16 @@ namespace _3DWriter
             _btnThemeToggle.Click += (_, _) => ToggleTheme();
             _btnInsertPageBreak.Click += (_, _) => InsertMarkerAtCaret("[PAGE BREAK]");
             _btnInsertPause.Click += (_, _) => InsertPauseDialog();
+            _btnCalibratePause.Click += (_, _) => CalibratePauseBreak();
+            _btnSendToUgs.Click += (_, _) => SendCurrentToUgs();
             toolStrip1.Items.Add(new ToolStripSeparator());
             toolStrip1.Items.Add(_btnFontGallery);
             toolStrip1.Items.Add(_btnThemeToggle);
             toolStrip1.Items.Add(new ToolStripSeparator());
             toolStrip1.Items.Add(_btnInsertPageBreak);
             toolStrip1.Items.Add(_btnInsertPause);
+            toolStrip1.Items.Add(_btnCalibratePause);
+            toolStrip1.Items.Add(_btnSendToUgs);
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -1473,6 +1479,83 @@ namespace _3DWriter
             }
 
             InsertMarkerAtCaret($"[PAUSE {sec.ToString("0.###", CultureInfo.InvariantCulture)}]");
+        }
+
+        private void SendCurrentToUgs()
+        {
+            if (_currentFont == null)
+                return;
+
+            render_stuff(false);
+            if (_lastMultiPageResult == null || !_lastMultiPageResult.Success)
+            {
+                MessageBox.Show("Fix any layout or bounds errors before sending to UGS.", "Send to UGS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            SyncUiToModels();
+            UgsLaunchResult launch = UgsLauncher.SendToUgs(
+                _lastMultiPageResult,
+                chkSingleFileM0.Checked,
+                _machineProfile.UgsExecutablePath);
+
+            toolStripStatusLabel3.Text = launch.Message;
+            MessageBox.Show(
+                launch.Message,
+                launch.Success ? "Sent to UGS" : "UGS Job Prepared",
+                MessageBoxButtons.OK,
+                launch.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+
+        private void CalibratePauseBreak()
+        {
+            if (_currentFont == null)
+                return;
+
+            SyncUiToModels();
+            if (!TryBuildPresetAndOptions(out _, out GCodeGenerationOptions options))
+                return;
+            GCodeGenerationResult cal = GCodeGenerator.GeneratePauseBreakCalibration(_currentFont, options);
+            if (!cal.Success)
+            {
+                MessageBox.Show($"Pause/Break calibration error:\n\n{cal.BoundsError}", "Calibration Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            _lastGeneratedGCode = cal.GCode;
+            _lastMultiPageResult = new MultiPageGCodeResult
+            {
+                Success = true,
+                PageOutputs = new[] { new PageGCodeOutput { PageNumber = 1, GCode = cal.GCode } },
+                CombinedGCodeWithM0 = cal.GCode,
+                OriginalPointCount = cal.OriginalPointCount,
+                SimplifiedPointCount = cal.SimplifiedPointCount
+            };
+
+            DialogResult choice = MessageBox.Show(
+                $"Pause & Break Calibration ready (Pause='{_machineProfile.PauseCommand}', Break='{_machineProfile.PageBreakCommand}', DryRun={options.DryRun}).\n\n" +
+                "Yes = Send directly to UGS\nNo = Open G-Code Simulator\nCancel = Close",
+                "Calibrate Pause / Break",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Information);
+
+            if (choice == DialogResult.Yes)
+            {
+                UgsLaunchResult launch = UgsLauncher.SendToUgs(
+                    _lastMultiPageResult,
+                    singleFileWithM0: true,
+                    _machineProfile.UgsExecutablePath,
+                    jobPrefix: "calibration_pause_break");
+                toolStripStatusLabel3.Text = launch.Message;
+                MessageBox.Show(launch.Message, "UGS Calibration", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else if (choice == DialogResult.No)
+            {
+                double pageW = ParseDouble(bedwidth.Text, _machineProfile.DefaultPageWidthMm);
+                double pageH = ParseDouble(beddepth.Text, _machineProfile.DefaultPageHeightMm);
+                using GCodeSimulatorForm simForm = new GCodeSimulatorForm(cal.GCode, _machineProfile, pageW, pageH);
+                simForm.ShowDialog(this);
+            }
         }
 
         private void ShowFontGallery()

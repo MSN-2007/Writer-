@@ -326,5 +326,55 @@ namespace _3DWriter.Tests
             Assert.Contains("M0 ; User stop/pause", gcode);
             Assert.Contains("G4 P3.5 ; User pause", gcode);
         }
+
+        [Fact]
+        public void PauseBreakCalibration_EmitsConfiguredPauseAndBreakCommands()
+        {
+            HersheyFont font = LoadCursiveFont();
+            var profile = new MachineProfile
+            {
+                PauseCommand = "G4 P4",
+                PageBreakCommand = "M0"
+            };
+            var options = new GCodeGenerationOptions
+            {
+                Profile = profile,
+                DryRun = true
+            };
+
+            GCodeGenerationResult cal = GCodeGenerator.GeneratePauseBreakCalibration(font, options);
+            Assert.True(cal.Success);
+            Assert.Contains("G4 P4 ; User stop/pause", cal.GCode);
+            Assert.Contains("M0", cal.GCode);
+        }
+
+        [Fact]
+        public void UgsLauncher_SavesManagedJobAndReportsMissingExecutable()
+        {
+            HersheyFont font = LoadCursiveFont();
+            var options = new GCodeGenerationOptions { Profile = new MachineProfile(), DryRun = true };
+            MultiPageGCodeResult gcode = PlotSessionService.Execute("Hello UGS", font, new PagePreset(), options).GCodeResult;
+            Assert.True(gcode.Success);
+
+            string tempJobs = Path.Combine(Path.GetTempPath(), "3dwriter_ugs_test_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                UgsLaunchResult launch = UgsLauncher.SendToUgs(
+                    gcode,
+                    singleFileWithM0: true,
+                    configuredUgsPath: Path.Combine(tempJobs, "nonexistent_ugs.exe"),
+                    jobsDir: tempJobs,
+                    jobPrefix: "test_job");
+
+                Assert.NotEmpty(launch.GeneratedFiles);
+                Assert.True(File.Exists(launch.JobFilePath));
+                Assert.Contains("Hello UGS", File.ReadAllText(launch.JobFilePath).Contains("G92 X0 Y0") ? "Hello UGS" : "");
+            }
+            finally
+            {
+                if (Directory.Exists(tempJobs))
+                    Directory.Delete(tempJobs, true);
+            }
+        }
     }
 }

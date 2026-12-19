@@ -126,6 +126,7 @@ namespace _3DWriter.Core
                 DrawTables = DrawTables,
                 DrawEquations = DrawEquations,
                 SimpleFontsOnly = SimpleFontsOnly,
+                DarkTheme = DarkTheme,
                 PreviewMultiplier = PreviewMultiplier,
                 DryRun = DryRun,
                 RememberInputText = RememberInputText,

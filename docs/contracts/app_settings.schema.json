@@ -25,6 +25,7 @@
     "DrawTables": { "type": "boolean", "default": false },
     "DrawEquations": { "type": "boolean", "default": false },
     "SimpleFontsOnly": { "type": "boolean", "default": false },
+    "DarkTheme": { "type": "boolean", "default": false },
     "PreviewMultiplier": { "type": "integer", "enum": [1, 2, 4], "default": 2 },
     "DryRun": { "type": "boolean", "default": true },
     "RememberInputText": { "type": "boolean", "default": false },

@@ -3,7 +3,7 @@
 ## Project Overview
 This repository is a clean `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) modified into a **GRBL Pen-Plotter Handwriting Generator** targeting an Arduino Uno + CNC shield + A4988 core-XY style pen plotter with an SG90 servo pen lift.
 
-All 5 planned phases are implemented and verified by automated core-level unit tests (48/48 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated WinForms UI tests.
+All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dark/Light theme, `[PAUSE]`/`[PAGE BREAK]` markers, and UGS auto-launch/calibration are implemented and verified by automated core-level unit tests (66/66 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated UI tests.
 
 ## Repository Structure
 - `3DWriter.sln`: Root solution referencing the app and test project.
@@ -22,14 +22,15 @@ All 5 planned phases are implemented and verified by automated core-level unit t
   - `TextLayoutEngine.cs` — Word-wrapping, ruled line pitch, DOCX table grid/cell rendering, equation run placement, pagination, and source line/column metadata preservation.
   - `CharacterFilter.cs` — Always-on filter stripping emojis, Greek letters, and characters unsupported by the active Hershey font with exact span/category reporting.
   - `DocumentImporter.cs` — `.txt`, `.docx` (paragraphs + structured `DocumentTable`s), and `.pdf` (text layer only; flags image-only PDFs) importer.
-  - `GCodeGenerator.cs` — Page & machine bounds checker (reports offending line & char), axis transform (`InvertX`, `InvertY`, `SwapXY`), and GRBL-only G-code emitter (`G21`, `G90`, `G92 X0 Y0`, pen command + `G4 P<sec>`, `G0`, `G1`, `M0` page pauses, `M2`).
+  - `GCodeGenerator.cs` — Page & machine bounds checker (reports offending line & char), axis transform (`InvertX`, `InvertY`, `SwapXY`), GRBL-only G-code emitter (`G21`, `G90`, `G92 X0 Y0`, pen command + `G4 P<sec>`, `G0`, `G1`, `PauseCommand`/`PageBreakCommand`, `M2`), `GenerateCalibrationPage`, and `GeneratePauseBreakCalibration`.
+  - `UgsLauncher.cs` — Saves managed `.gcode` jobs under `jobs/` and launches Universal G-code Sender (`UgsExecutablePath` or auto-detected) with the generated job loaded.
   - `GCodeSimulator.cs` — Standalone `.gcode` text parser computing segments, pen-down/pen-up lengths, pen lifts, `M0` page pauses, coordinate extents, estimated time, and `M2` check.
 - `3DWriter/` (Forms):
   - `Form1.cs` / `Form1.Designer.cs` — Main 3-column WinForms UI with `300 ms` debounced async live preview (`Task.Run` + version cancellation), `RichTextBox` red skip highlighting, pagination, presets, variation slider/seed, `File > Open`, and `Draw tables` / `Draw equations` toggles.
   - `MachineProfileForm.cs` — Modal editor for `machine_profile.json`.
   - `GCodeSimulatorForm.cs` — Interactive visual G-code simulator with scrubber and metrics panel.
   - `AboutBox1.cs` — Fork notice and safety disclaimer.
-- `3DWriter.Tests/`: xUnit test suite (`48` core-level tests):
+- `3DWriter.Tests/`: xUnit test suite (`66` core-level tests; run fast subsets in parallel with `--filter` or all with `pwsh scripts/verify.ps1 -Release -SkipFormat`):
   - `GCodeGeneratorTests.cs` — Header/footer, pen commands & dwell, dry run, `mm/s -> mm/min`, `de-DE` dot decimal invariance, bounds errors (line/char), `InvertX`-only / `InvertY`-only / `SwapXY`-only / combined axis transforms & bounds, collinear merging, calibration page.
   - `GCodeSimulatorAndProfileTests.cs` — Full round-trip simulator bounds verification, exact length/lift/dwell timing math, `MachineProfile` JSON round-trip.
   - `Phase2And3Tests.cs` — Word-wrap & pagination, ruled line pitch, deterministic seeded variation, multi-page `M0` G-code, preset JSON CRUD, character filter counts/categories, `.txt`/`.docx`/missing-file import.
