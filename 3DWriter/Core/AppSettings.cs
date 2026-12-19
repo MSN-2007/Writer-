@@ -29,6 +29,7 @@ namespace _3DWriter.Core
         public bool DrawTables { get; set; } = false;
         public bool DrawEquations { get; set; } = false;
         public bool SimpleFontsOnly { get; set; } = false;
+        public bool DarkTheme { get; set; } = false;
         public int PreviewMultiplier { get; set; } = 2;
         public bool DryRun { get; set; } = true;
         public bool RememberInputText { get; set; } = false;

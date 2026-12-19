@@ -37,6 +37,8 @@ namespace _3DWriter
 
         private readonly System.Windows.Forms.Timer _livePreviewTimer = new System.Windows.Forms.Timer { Interval = 300 };
         private int _previewVersion = 0;
+        private readonly ToolStripButton _btnFontGallery = new ToolStripButton("Font Gallery...") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnThemeToggle = new ToolStripButton("Dark Theme") { DisplayStyle = ToolStripItemDisplayStyle.Text, CheckOnClick = true };
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
 
@@ -54,6 +56,12 @@ namespace _3DWriter
             ruledPitch.TextChanged += LivePreviewOption_Changed;
             letspacing.TextChanged += LivePreviewOption_Changed;
             tbVariationSeed.TextChanged += LivePreviewOption_Changed;
+
+            _btnFontGallery.Click += (_, _) => ShowFontGallery();
+            _btnThemeToggle.Click += (_, _) => ToggleTheme();
+            toolStrip1.Items.Add(new ToolStripSeparator());
+            toolStrip1.Items.Add(_btnFontGallery);
+            toolStrip1.Items.Add(_btnThemeToggle);
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -278,6 +286,8 @@ namespace _3DWriter
 
                 toolStripButton2.Checked = _appSettings.SimpleFontsOnly;
                 toolStripButton2.Text = toolStripButton2.Checked ? "Simple Fonts" : "All fonts";
+                _btnThemeToggle.Checked = _appSettings.DarkTheme;
+                ApplyTheme(_appSettings.DarkTheme);
 
                 preview_mag1.Checked = _appSettings.PreviewMultiplier == 1;
                 preview_mag2.Checked = _appSettings.PreviewMultiplier == 2;
@@ -340,6 +350,7 @@ namespace _3DWriter
             _appSettings.DrawEquations = chkDrawEquations.Checked;
             _appSettings.DefaultFont = FontComboBox.Text;
             _appSettings.SimpleFontsOnly = toolStripButton2.Checked;
+            _appSettings.DarkTheme = _btnThemeToggle.Checked;
             _appSettings.DryRun = dryrun.Checked;
             _appSettings.RememberInputText = rememberTextToolStripMenuItem.Checked;
             if (cboPreset.SelectedItem is string presetName)
@@ -1388,6 +1399,103 @@ namespace _3DWriter
                 return false;
             }
             return true;
+        }
+
+        private void ShowFontGallery()
+        {
+            using var dlg = new FontGalleryForm(FontsDir, FontComboBox.Text, _btnThemeToggle.Checked);
+            if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dlg.SelectedFontName))
+                return;
+
+            string selected = dlg.SelectedFontName;
+            if (toolStripButton2.Checked && !FontComboBox.Items.Contains(selected))
+            {
+                toolStripButton2.Checked = false;
+                toolStripButton2.Text = "All fonts";
+                LoadFonts(false);
+            }
+
+            FontComboBox.Text = selected;
+            load_font(selected);
+            render_stuff(false);
+        }
+
+        private void ToggleTheme()
+        {
+            bool dark = _btnThemeToggle.Checked;
+            ApplyTheme(dark);
+            _appSettings.DarkTheme = dark;
+            SaveSettings();
+        }
+
+        private void ApplyTheme(bool dark)
+        {
+            _btnThemeToggle.Text = dark ? "Light Theme" : "Dark Theme";
+
+            Color bg = dark ? Color.FromArgb(30, 30, 30) : SystemColors.Control;
+            Color panelBg = dark ? Color.FromArgb(37, 37, 38) : SystemColors.Control;
+            Color inputBg = dark ? Color.FromArgb(45, 45, 48) : SystemColors.Window;
+            Color fg = dark ? Color.FromArgb(234, 234, 234) : SystemColors.ControlText;
+            Color btnBg = dark ? Color.FromArgb(55, 55, 58) : SystemColors.Control;
+
+            BackColor = bg;
+            ForeColor = fg;
+
+            ApplyThemeRecursive(this, dark, bg, panelBg, inputBg, fg, btnBg);
+        }
+
+        private void ApplyThemeRecursive(Control parent, bool dark, Color bg, Color panelBg, Color inputBg, Color fg, Color btnBg)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (c == pb_preview)
+                {
+                    c.BackColor = Color.White;
+                    continue;
+                }
+
+                if (c is MenuStrip || c is ToolStrip || c is StatusStrip)
+                {
+                    c.BackColor = panelBg;
+                    c.ForeColor = fg;
+                    if (c is ToolStrip ts)
+                    {
+                        foreach (ToolStripItem item in ts.Items)
+                        {
+                            item.ForeColor = fg;
+                            if (item is ToolStripComboBox tsc)
+                            {
+                                tsc.BackColor = inputBg;
+                                tsc.ForeColor = fg;
+                            }
+                        }
+                    }
+                }
+                else if (c is TextBox || c is RichTextBox || c is ComboBox)
+                {
+                    c.BackColor = inputBg;
+                    c.ForeColor = fg;
+                }
+                else if (c is Button btn)
+                {
+                    btn.BackColor = btnBg;
+                    btn.ForeColor = fg;
+                    btn.FlatStyle = dark ? FlatStyle.Flat : FlatStyle.Standard;
+                }
+                else if (c is Panel || c is GroupBox || c is SplitContainer)
+                {
+                    c.BackColor = bg;
+                    c.ForeColor = fg;
+                }
+                else
+                {
+                    c.BackColor = bg;
+                    c.ForeColor = fg;
+                }
+
+                if (c.HasChildren)
+                    ApplyThemeRecursive(c, dark, bg, panelBg, inputBg, fg, btnBg);
+            }
         }
 
         private static bool TryParseAny(string text, string name, out double value)

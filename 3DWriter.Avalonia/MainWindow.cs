@@ -12,6 +12,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using _3DWriter.Core;
 
 namespace _3DWriter.Avalonia;
@@ -37,6 +38,7 @@ public sealed class MainWindow : Window
     private readonly Button _topPreview = new() { Content = "Preview" };
     private readonly CheckBox _simpleFonts = new() { Content = "Simple Fonts", VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _fontGalleryBtn = new() { Content = "Font Gallery..." };
+    private readonly ToggleButton _themeToggle = new() { Content = "Dark Theme" };
 
     // Left column: Text Input, Find, Font Size, Variation, Scale guide
     private readonly TextBox _input = new();
@@ -121,6 +123,7 @@ public sealed class MainWindow : Window
         LoadFonts();
         LoadPresets();
         ApplyProfileToUi();
+        ApplyAvaloniaTheme(_settings.DarkTheme);
 
         var initialPreset = PagePresetStore.LoadPreset(_settings.LastPresetName)
             ?? PagePresetStore.LoadPreset("Default A4")
@@ -184,10 +187,19 @@ public sealed class MainWindow : Window
             }
         };
         _fontGalleryBtn.Click += async (_, _) => await ShowFontGalleryAsync();
+        _themeToggle.IsCheckedChanged += (_, _) =>
+        {
+            if (_suppressEvents) return;
+            bool dark = _themeToggle.IsChecked == true;
+            ApplyAvaloniaTheme(dark);
+            _settings.DarkTheme = dark;
+            _settings.Save();
+        };
         topBarPanel.Children.Add(_fontBox);
         topBarPanel.Children.Add(_topPreview);
         topBarPanel.Children.Add(_simpleFonts);
         topBarPanel.Children.Add(_fontGalleryBtn);
+        topBarPanel.Children.Add(_themeToggle);
         topBar.Child = topBarPanel;
         Grid.SetRow(topBar, 1);
         root.Children.Add(topBar);
@@ -1174,6 +1186,24 @@ public sealed class MainWindow : Window
             GeneratePreview();
             SetStatus($"Saved machine profile '{_profile.ProfileName}'.");
         }
+    }
+
+    private void ApplyAvaloniaTheme(bool dark)
+    {
+        bool prev = _suppressEvents;
+        _suppressEvents = true;
+        try
+        {
+            _themeToggle.IsChecked = dark;
+            _themeToggle.Content = dark ? "Light Theme" : "Dark Theme";
+        }
+        finally
+        {
+            _suppressEvents = prev;
+        }
+
+        if (Application.Current != null)
+            Application.Current.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
     }
 
     private async Task ShowFontGalleryAsync()
