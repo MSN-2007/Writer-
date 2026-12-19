@@ -3,7 +3,7 @@
 ## Project Overview
 This repository is a clean `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) modified into a **GRBL Pen-Plotter Handwriting Generator** targeting an Arduino Uno + CNC shield + A4988 core-XY style pen plotter with an SG90 servo pen lift.
 
-All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dark/Light theme, `[PAUSE]`/`[PAGE BREAK]` markers, and UGS auto-launch/calibration are implemented and verified by automated core-level unit tests (73/73 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated UI tests.
+All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dark/Light theme, `[PAUSE]`/`[PAGE BREAK]` markers, UGS auto-launch/calibration, and direct GRBL serial streaming are implemented and verified by automated core-level unit tests (76/76 passing). **No physical hardware testing has been performed.** UI flows (close-time save failure, preset/export overwrite confirmation dialogs, and table clearing on edit) are verified by code review / manual UI testing rather than automated UI tests.
 
 ## Repository Structure
 - `3DWriter.sln`: Root solution referencing the app and test project.
@@ -24,6 +24,8 @@ All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dar
   - `DocumentImporter.cs` — `.txt`, `.docx` (paragraphs + structured `DocumentTable`s), and `.pdf` (text layer only; flags image-only PDFs) importer.
   - `GCodeGenerator.cs` — Page & machine bounds checker (reports offending line & char), axis transform (`InvertX`, `InvertY`, `SwapXY`), GRBL-only G-code emitter (`G21`, `G90`, `G92 X0 Y0`, pen command + `G4 P<sec>`, `G0`, `G1`, `PauseCommand`/`PageBreakCommand`, `M2`), `GenerateCalibrationPage`, and `GeneratePauseBreakCalibration`.
   - `UgsLauncher.cs` — Saves managed `.gcode` jobs under `jobs/`, launches Universal G-code Sender (`UgsExecutablePath` or auto-detected; `.exe`/`.jar`/`.app`), and sends a combined M0 job for split multi-page exports. Detects immediate child-process failure, rejects empty combined jobs, reports all generated files, and returns failures instead of throwing for jobs-directory/write errors. A non-empty configured UGS path that does not exist does not fall back to auto-discovery.
+  - `GrblStreamer.cs` — Direct USB serial GRBL 1.1 streamer (`System.IO.Ports` `8.0.0`) with `IGrblTransport` / `SerialGrblTransport`, `ok` / `error:` / `ALARM:` flow control, `M0` Hold detection + `~` resume, and `!` + `0x18` + safe pen-up abort.
+  - `DiagnosticLog.cs` — Size-capped rotating `diagnostic.log` plus `ExportDiagnosticBundle(...)` zip export (`system_info.txt`, logs, profile, settings, presets).
   - `GCodeSimulator.cs` — Standalone `.gcode` text parser computing segments, pen-down/pen-up lengths, pen lifts, `M0`/`M1` page pauses, coordinate extents, estimated time, and `M2` check.
 - `3DWriter/` (Forms):
   - `Form1.cs` / `Form1.Designer.cs` — Main 3-column WinForms UI with `300 ms` debounced async live preview (`Task.Run` + version cancellation), `RichTextBox` red skip highlighting, pagination, presets, variation slider/seed, `File > Open`, and `Draw tables` / `Draw equations` toggles.
@@ -33,7 +35,7 @@ All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dar
 - `3DWriter.Avalonia/` — Cross-platform Avalonia UI (`net8.0`) for Windows/Linux/macOS:
   - `MainWindow.cs` — 3-column preview/edit UI with find/highlight, page-break/pause markers, font gallery, dark/light theme, pause/break calibration (per-page preview), simulate/export, and Send to UGS (including calibration-aware send).
   - `PreviewControl.cs` / `FontGalleryWindow.cs` — Preview rendering and font picker.
-- `3DWriter.Tests/`: xUnit test suite (`73` core-level tests; run fast subsets in parallel with `--filter` or all with `pwsh scripts/verify.ps1 -Release -SkipFormat`):
+- `3DWriter.Tests/`: xUnit test suite (`76` core-level tests; run fast subsets in parallel with `--filter` or all with `pwsh scripts/verify.ps1 -Release -SkipFormat`):
   - `GCodeGeneratorTests.cs` — Header/footer, pen commands & dwell, dry run, `mm/s -> mm/min`, `de-DE` dot decimal invariance, bounds errors (line/char), `InvertX`-only / `InvertY`-only / `SwapXY`-only / combined axis transforms & bounds, collinear merging, calibration page.
   - `GCodeSimulatorAndProfileTests.cs` — Full round-trip simulator bounds verification, exact length/lift/dwell timing math, `MachineProfile` JSON round-trip.
   - `Phase2And3Tests.cs` — Word-wrap & pagination, ruled line pitch, deterministic seeded variation, multi-page `M0` G-code, preset JSON CRUD, character filter counts/categories, `.txt`/`.docx`/missing-file import, pause/break calibration pages and custom commands, M1 simulator pauses, UGS save/launch/combined/empty/error paths, and find/regression coverage.
@@ -42,6 +44,7 @@ All 5 planned phases plus cross-platform Avalonia/CLI support, Font Gallery, Dar
   - `GoldenGCodeTests.cs` — End-to-end `PlotSessionService`/simulator differential test, export file planning, calibration/dry-run structure.
   - `ImportFixtureTests.cs` — Real PDF text layer, no-text-layer PDF, malformed file and import size cap.
   - `FuzzAndBenchmarkTests.cs` — Mixed Unicode/fuzz input bounds, schema migration from old configs, large multi-page performance budget.
+  - `GrblStreamerAndDiagnosticsTests.cs` — Direct GRBL serial streaming via `IGrblTransport` fake (`ok`, `M0` Hold + `~` resume, `error:20` safe abort) and `DiagnosticLog.ExportDiagnosticBundle` zip verification.
 
 ## Build & Verification Commands
 ```powershell

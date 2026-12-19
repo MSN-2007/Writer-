@@ -10,7 +10,8 @@ This repository is a `.NET 8.0` Windows Forms fork of [boy1dr/3DWriter](https://
                 └─> PlotSessionService / TextLayoutEngine (word-wrap, equations, tables, pagination, pauses)
                       ├─> Preview (WinForms Form1 / Avalonia PreviewControl + FontGallery)
                       └─> GCodeGenerator (bounds check, AllowNegativeTravel, collinear merge, GRBL emit)
-                      └─> UgsLauncher (managed jobs/ export; combined multi-page jobs; immediate-failure detection; launches UGS)
+                            ├─> UgsLauncher (managed jobs/ export; combined multi-page jobs; launches UGS)
+                            ├─> GrblStreamer (direct serial COM/USB streaming, ok/error/M0 Hold + ~ resume)
                             └─> .gcode file(s) ──> GCodeSimulator (independent .gcode parser & metrics)
 ```
 
@@ -59,7 +60,10 @@ pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 - **Integrator / Lead Role**: Merges approved PRs in dependency order, resolves cross-workstream conflicts, runs full CI (`Debug` + `Release` + coverage), and manages `version.txt`, `AssemblyInfo.cs`, `CHANGELOG.md`, and release tags.
 
 ## 6. Current Feature State (2026-12-19)
-- Automated suite: **73/73 passing** (Debug/Release), with `pwsh scripts/verify.ps1 -Release -SkipFormat` green. No physical hardware verification.
+- Automated suite: **76/76 passing** (Debug/Release), with `pwsh scripts/verify.ps1 -Release -SkipFormat` green. No physical hardware verification.
+- Direct Serial Streaming: `GrblStreamer` (`System.IO.Ports` `8.0.0`) streams G-code directly over USB serial (`ok`/`error:`/`ALARM:`, `M0` Hold + `~` resume, `!`/`0x18` + pen-up abort) from WinForms **Stream to Machine**, Avalonia **Stream to Machine (Serial)**, and `3DWriter.Cli stream` / `write --port`.
+- CLI: `3DWriter.Cli` supports `write <file.pdf|.docx|.txt> [--send-ugs | --port <COM3>]`, `stream`, `ports`, `generate`, `simulate`, `fonts`, `info`.
+- Diagnostics & Packaging: `DiagnosticLog.ExportDiagnosticBundle` creates diagnostic `.zip` bundles; `scripts/installer.iss` provides Inno Setup Windows installer packaging; `.github/workflows/codeql.yml` configures C# CodeQL analysis.
 - UGS: managed `jobs/` exports, `.exe`/`.jar`/`.app` launch, combined M0 job for split exports, immediate child-failure detection, empty-combined rejection, all generated files reported, no fallback when a configured UGS path is missing, and failure results instead of thrown exceptions for jobs-directory/write errors.
 - Pause/Break: `[PAUSE]`/`[PAUSE N]`/`[STOP]`/`[PAGE BREAK]`; per-page calibration layouts; Avalonia can send the calibration; WinForms calibration updates preview/nav and can be simulated/sent without regenerating the document; simulator counts M1 as a page pause; combined headers use the custom page-break command.
 - Find: highlights the selected match, uses the query length for the selection, and restarts from the caret when the user moves it.

@@ -280,3 +280,26 @@
 - `pwsh scripts/verify.ps1 -Release -SkipFormat`: all checks passed.
 - Commit: `b59cb6c` (`Fix UGS launch failures, calibration pages, and find selection`).
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Direct GRBL Serial Streaming, CLI `write`/`stream`/`ports`, Diagnostic Bundle & Installer Script
+**Date:** 2026-12-19
+**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`76/76` Debug/Release tests, NOT tested on physical hardware)
+
+### Changes Implemented
+1. **Direct Serial GRBL Streaming (`Core/GrblStreamer.cs`, `Core/MachineProfile.cs`)**:
+   - Added `System.IO.Ports` (`8.0.0`) via Central Package Management and regenerated lockfiles.
+   - Implemented `IGrblTransport`, `SerialGrblTransport`, and `GrblStreamer.Stream` with `ok`/`error:`/`ALARM:` flow control, `M0` Hold detection + `~` resume, and `!` + `0x18` + pen-up abort.
+   - Added **Stream to Machine** dialogs in both WinForms (`3DWriter/Form1.cs`) and Avalonia (`3DWriter.Avalonia/MainWindow.cs`).
+2. **CLI One-Step Commands (`3DWriter.Cli/Program.cs`)**:
+   - Added `write <input.pdf|.docx|.txt> [--send-ugs | --port <COM3> --baud 115200]`, `stream <file.gcode> --port <COM3>`, and `ports`.
+3. **Diagnostic Bundle & Installer (`Core/DiagnosticLog.cs`, `scripts/installer.iss`)**:
+   - Added `DiagnosticLog.ExportDiagnosticBundle(...)` and Inno Setup script `scripts/installer.iss`.
+4. **Tests & Docs (`3DWriter.Tests/GrblStreamerAndDiagnosticsTests.cs`, `AGENT.md`, `AGENTS.md`, `README.md`, `logs.md`)**:
+   - Added fake-transport serial streaming & diagnostic bundle tests; suite is `76/76`.
+
+### Verification Results
+- `pwsh scripts/verify.ps1 -Release -SkipFormat`: Debug & Release builds 0 warnings / 0 errors, `76/76` tests passed in both configurations, `3DWriter.Avalonia --selftest` and `3DWriter.Cli info` passed, `git diff --check` passed.
+- Commit: `f3e7f5c` (code/tests/installer), followed by doc updates.
+- **Hardware Status:** Not verified on physical plotter hardware.

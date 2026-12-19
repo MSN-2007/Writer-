@@ -24,6 +24,11 @@ dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj
 # Generate a dry-run G-code file
 dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- generate --text "Hello GRBL" --dry-run --output out.gcode
 
+# One-step document -> managed job -> UGS or direct serial port
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- write input.pdf --dry-run --send-ugs
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- ports
+dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- stream out.gcode --port COM3 --baud 115200
+
 # Simulate a G-code file
 dotnet run --project 3DWriter.Cli/3DWriter.Cli.csproj -- simulate out.gcode
 ```
@@ -35,7 +40,7 @@ You don't need to manually save or manage `.gcode` files to plot:
 2. **Choose or save a Preset** (page size, margins, font via **Font Gallery...**, scale, ruled line pitch).
 3. **Add pauses or page breaks** using **Page Break** (`[PAGE BREAK]`) or **Insert Pause** (`[PAUSE]` for `M0` stop until Resume in UGS, or `[PAUSE 5]` for `G4 P5`).
 4. **Calibrate Pause/Break** via **Calibrate Pause/Break** (preview, simulate, or send directly to UGS with **Dry run** enabled first; customize `PauseCommand`, `PageBreakCommand`, and `UgsExecutablePath` in **Machine Profile...**).
-5. Click **Send to UGS** — `3DWriter` automatically writes the managed job `.gcode` under `jobs/` and launches Universal G-code Sender with it loaded. Multi-page exports are sent as a combined M0-paused job so UGS does not stop after page 1.
+5. Click **Send to UGS** (launches Universal G-code Sender with the managed job loaded) **or** click **Stream to Machine** to stream directly over USB serial (`ok` / `error:` / `M0` Hold + `~` resume). Multi-page exports are sent as a combined M0-paused job so the plotter pauses cleanly between pages.
 
 ### Start the GUI application
 
