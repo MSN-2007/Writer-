@@ -1069,42 +1069,7 @@ public sealed class MainWindow : Window
             ? _gcode.CombinedGCodeWithM0
             : _gcode.PageOutputs[Math.Clamp(_pageIndex, 0, _gcode.PageOutputs.Count - 1)].GCode;
 
-        GCodeSimulationResult sim = GCodeSimulator.Simulate(
-            gcodeText,
-            _profile.PenUpCommand,
-            _profile.PenDownCommand,
-            _profile.DefaultTravelSpeedMmPerSec * 60.0,
-            _profile.DefaultDrawSpeedMmPerSec * 60.0);
-
-        string summary =
-            $"Simulated from .gcode text (hardware behavior NOT verified)\n" +
-            (sim.Segments.Count > 0 && sim.PenDownCount == 0 ? "MODE: DRY RUN (pen never lowers)\n" : "") +
-            $"Total path length : {sim.TotalPathLengthMm:0.0} mm\n" +
-            $"Pen-down length   : {sim.PenDownLengthMm:0.0} mm\n" +
-            $"Pen-up travel     : {sim.PenUpLengthMm:0.0} mm\n" +
-            $"Pen lifts / downs : {sim.PenLiftCount} / {sim.PenDownCount}\n" +
-            $"Page pauses (M0/M1)  : {sim.PagePauseCount}\n" +
-            $"Estimated time    : {sim.EstimatedTimeSeconds:0.0} s\n" +
-            $"X range           : {sim.MinX:0.##} .. {sim.MaxX:0.##} mm\n" +
-            $"Y range           : {sim.MinY:0.##} .. {sim.MaxY:0.##} mm\n" +
-            $"Ended with M2     : {sim.EndedWithProgramEnd}" +
-            (sim.Warnings.Count > 0 ? "\nWarnings:\n- " + string.Join("\n- ", sim.Warnings) : "");
-
-        var dlg = new Window
-        {
-            Title = "G-Code Simulation Summary",
-            Width = 520,
-            Height = 360,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new TextBox
-            {
-                Text = summary,
-                IsReadOnly = true,
-                AcceptsReturn = true,
-                FontFamily = new FontFamily("Consolas, Menlo, monospace"),
-                Margin = new Thickness(12)
-            }
-        };
+        var dlg = new GCodeSimulatorWindow(gcodeText, _profile, _preset.PageWidthMm, _preset.PageHeightMm);
         await dlg.ShowDialog(this);
     }
 
