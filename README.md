@@ -1,6 +1,8 @@
 # 3DWriter — GRBL Pen-Plotter Fork
 
-A clean `.NET 8.0` WinForms fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) adapted to generate **GRBL-compatible `.gcode`** for a DIY core-XY pen-plotter handwriting machine (Arduino Uno + CNC Shield + A4988 + SG90 servo pen lift, controlled via Universal G-code Sender).
+A `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) adapted to generate **GRBL-compatible `.gcode`** for a DIY core-XY pen-plotter handwriting machine (Arduino Uno + CNC Shield + A4988 + SG90 servo pen lift, controlled via Universal G-code Sender).
+
+Runs on **Windows, Linux, and macOS** via the cross-platform Avalonia GUI (`3DWriter.Avalonia`) and CLI (`3DWriter.Cli`), plus the classic Windows Forms desktop UI (`3DWriter`) on Windows.
 
 > **Important Notice:** No physical hardware testing has been performed with this build. All machine defaults (`M3 S300` pen up, `M3 S650` pen down, `G4 P0.3` dwell, and axis directions) are **unverified placeholders**. Always inspect output in the built-in **G-Code Simulator** and test with **Dry run** enabled before putting a pen on paper.
 
@@ -66,18 +68,19 @@ dotnet run --project 3DWriter\3DWriter.csproj
 pwsh scripts/verify.ps1 -Release
 ```
 
-Releases are built by `.github/workflows/release.yml` on `v*` tags. See
-[docs/release.md](docs/release.md) for the version/tag/checksum process and the
-framework-dependent vs self-contained tradeoff.
+Releases are built by [.github/workflows/release.yml](.github/workflows/release.yml) on `v*` tags, producing portable `.zip` archives and `SHA256SUMS.txt` for Windows (`win-x64` WinForms, Avalonia, CLI), Linux (`linux-x64` Avalonia, CLI), and macOS (`osx-arm64` Avalonia, CLI). See [docs/release.md](docs/release.md) if present or [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ---
 
 ## Configuration Files
 | File / Folder | Purpose | Location |
 |---------------|---------|----------|
-| `machine_profile.json` | Machine dimensions, servo commands, dwell, axis flags | Next to `.exe` (or `%LocalAppData%\3DWriter\` if read-only) |
+| `machine_profile.json` | Machine dimensions, servo commands, dwell, axis flags (`SchemaVersion: 1`) | Next to executable (falls back to OS local app data if read-only) |
 | `app_settings.json` | Last UI settings, last preset, privacy toggle (`RememberInputText`) | Same writable folder (`.bak` backup on every save) |
 | `presets/*.json` | Saved page presets (`Default A4`, `A4 ruled notebook`, custom) | `presets/` in the same writable folder |
+| `diagnostic.log` | Capped rotating log for save/import/layout errors | Same writable folder |
+
+*(OS fallback locations: `%LocalAppData%\3DWriter\` on Windows, `~/.local/share/3DWriter/` on Linux, `~/Library/Application Support/3DWriter/` on macOS.)*
 
 ---
 
@@ -91,12 +94,12 @@ framework-dependent vs self-contained tradeoff.
 
 ## Working with Multiple Agents
 
-- Start from a scoped issue (`.github/ISSUE_TEMPLATE/agent-task.yml`): one task = one branch/worktree.
-- `3DWriter/Core` is the parallelizable layer; WinForms UI (`3DWriter/*.cs`, forms) should be serialized or served by extracted services.
+- Start from a scoped issue ([.github/ISSUE_TEMPLATE/agent-task.yml](.github/ISSUE_TEMPLATE/agent-task.yml)): one task = one branch/worktree. See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [docs/workstreams/README.md](docs/workstreams/README.md).
+- `3DWriter.Core` (`3DWriter/Core/*.cs`) is the cross-platform parallelizable layer; WinForms/Avalonia UI should stay thin and call `PlotSessionService`.
 - Do not modify `3DWriter/fonts/**`, generated `.Designer.cs`/`.resx`, or CI/lockfiles without the lead's approval.
 - Use `git worktree add ../3DWriter-<task> -b agent/<task-id> main`, push the branch, and open a PR. One integrator merges after CI.
-- Before a PR: `pwsh scripts/verify.ps1 -Release`. If coverage was collected, run `pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80`.
-- CI (`.github/workflows/ci.yml`) is authoritative. Do not push directly to `main`, disable/skip tests, or claim hardware testing without a recorded dry run (`docs/hardware-testing.md`).
+- Before a PR: `pwsh scripts/verify.ps1 -Release`. CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on `windows-latest`, `ubuntu-latest`, and `macos-latest` and enforces `>= 80%` line and branch coverage on `_3DWriter.Core`.
+- Do not push directly to `main`, disable/skip tests, or claim hardware testing without a recorded dry run ([docs/hardware-testing.md](docs/hardware-testing.md)).
 
 ---
 
