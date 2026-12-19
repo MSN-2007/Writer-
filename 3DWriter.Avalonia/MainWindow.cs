@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -20,6 +21,7 @@ public sealed class MainWindow : Window
 
     private HersheyFont? _font;
     private MachineProfile _profile = new();
+    private AppSettings _settings = new();
     private PagePreset _preset = new();
     private PagedLayoutResult? _layout;
     private MultiPageGCodeResult? _gcode;
@@ -37,8 +39,13 @@ public sealed class MainWindow : Window
     private readonly TextBox _marginTop = new();
     private readonly TextBox _marginBottom = new();
     private readonly TextBox _lineSpacing = new();
+    private readonly TextBox _ruledPitch = new();
     private readonly TextBox _letterSpacing = new();
     private readonly TextBox _seed = new();
+    private readonly TextBox _findBox = new() { Watermark = "Find text..." };
+    private readonly CheckBox _findMatchCase = new() { Content = "Case", VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _findStatus = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
+    private readonly Border _findBar = new() { IsVisible = false, Padding = new Thickness(4), BorderThickness = new Thickness(1), BorderBrush = Brushes.LightGray };
     private readonly Slider _fontScale = new() { Minimum = 0.05, Maximum = 1.0, TickFrequency = 0.01, IsSnapToTickEnabled = true };
     private readonly Slider _variation = new() { Minimum = 0, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true };
     private readonly CheckBox _dryRun = new() { Content = "Dry run (safe: do not plot)" };
@@ -55,6 +62,10 @@ public sealed class MainWindow : Window
     private readonly Button _export = new() { Content = "Export G-code..." };
     private readonly Button _simulate = new() { Content = "Simulate G-code" };
     private readonly Button _calibration = new() { Content = "Calibration Page" };
+    private readonly Button _savePreset = new() { Content = "Save Preset..." };
+    private readonly Button _deletePreset = new() { Content = "Delete" };
+    private readonly Button _insertPageBreak = new() { Content = "Insert Page Break" };
+    private readonly Button _toggleFind = new() { Content = "Find (Ctrl+F)" };
 
     public MainWindow()
     {
@@ -65,12 +76,16 @@ public sealed class MainWindow : Window
         MinHeight = 650;
 
         _profile = MachineProfile.LoadOrCreateDefault();
+        _settings = AppSettings.LoadOrCreateDefault(_profile);
         PagePresetStore.EnsureDefaultPresets();
 
         BuildUi();
         LoadFonts();
         LoadPresets();
-        ApplyPresetToUi(PagePresetStore.LoadPreset("Default A4") ?? new PagePreset());
+        var initialPreset = PagePresetStore.LoadPreset(_settings.LastPresetName)
+            ?? PagePresetStore.LoadPreset("Default A4")
+            ?? new PagePreset();
+        ApplyPresetToUi(initialPreset);
         GeneratePreview();
     }
 
@@ -107,12 +122,46 @@ public sealed class MainWindow : Window
         leftScroll.Content = left;
         main.Children.Add(leftScroll);
 
-        left.Children.Add(new TextBlock
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+            {
+                ToggleFindBar(true);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F3 && _findBar.IsVisible)
+            {
+                FindText(!e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && _findBar.IsVisible)
+            {
+                ToggleFindBar(false);
+                e.Handled = true;
+            }
+        };
+
+        var inputHeader = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        inputHeader.Children.Add(new TextBlock
         {
             Text = "Input",
             FontSize = 16,
-            FontWeight = FontWeight.Bold
+            FontWeight = FontWeight.Bold,
+            VerticalAlignment = VerticalAlignment.Center
         });
+        _insertPageBreak.Click += (_, _) => InsertPageBreakAtCaret();
+        _toggleFind.Click += (_, _) => ToggleFindBar(!_findBar.IsVisible);
+        inputHeader.Children.Add(_insertPageBreak);
+        inputHeader.Children.Add(_toggleFind);
+        left.Children.Add(inputHeader);
+
+        BuildFindBar();
+        left.Children.Add(_findBar);
 
         _input.AcceptsReturn = true;
         _input.TextWrapping = TextWrapping.Wrap;
@@ -130,6 +179,14 @@ public sealed class MainWindow : Window
 
         AddComboBox(left, "Font", _fontBox);
         AddComboBox(left, "Preset", _presetBox);
+        _presetBox.SelectionChanged += (_, _) => OnPresetSelectionChanged();
+
+        var presetActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        _savePreset.Click += async (_, _) => await SavePresetDialogAsync();
+        _deletePreset.Click += (_, _) => DeleteSelectedPreset();
+        presetActions.Children.Add(_savePreset);
+        presetActions.Children.Add(_deletePreset);
+        left.Children.Add(presetActions);
 
         AddTextBox(left, "Page width (mm)", _pageWidth);
         AddTextBox(left, "Page height (mm)", _pageHeight);
@@ -138,6 +195,7 @@ public sealed class MainWindow : Window
         AddTextBox(left, "Margin top (mm)", _marginTop);
         AddTextBox(left, "Margin bottom (mm)", _marginBottom);
         AddTextBox(left, "Line spacing (mm)", _lineSpacing);
+        AddTextBox(left, "Ruled line pitch (mm)", _ruledPitch);
         AddTextBox(left, "Letter spacing", _letterSpacing);
         AddTextBox(left, "Variation seed", _seed);
 
@@ -255,6 +313,7 @@ public sealed class MainWindow : Window
             _marginTop.Text = preset.MarginTopMm.ToString("0.###", CultureInfo.InvariantCulture);
             _marginBottom.Text = preset.MarginBottomMm.ToString("0.###", CultureInfo.InvariantCulture);
             _lineSpacing.Text = preset.LineSpacingMm.ToString("0.###", CultureInfo.InvariantCulture);
+            _ruledPitch.Text = preset.RuledLinePitchMm.ToString("0.###", CultureInfo.InvariantCulture);
             _letterSpacing.Text = preset.LetterSpacingUnits.ToString("0.###", CultureInfo.InvariantCulture);
             _seed.Text = preset.VariationSeed.ToString(CultureInfo.InvariantCulture);
             _fontScale.Value = Math.Clamp(preset.FontScale, _fontScale.Minimum, _fontScale.Maximum);
@@ -270,8 +329,14 @@ public sealed class MainWindow : Window
             _presetBox.SelectedItem = preset.PresetName;
 
             _font = HersheyFont.LoadByName(_fontsDir, preset.FontName);
-            _preview.PageWidthMm = preset.PageWidthMm;
-            _preview.PageHeightMm = preset.PageHeightMm;
+            _preview.SetPageLayout(
+                preset.PageWidthMm,
+                preset.PageHeightMm,
+                preset.MarginLeftMm,
+                preset.MarginRightMm,
+                preset.MarginTopMm,
+                preset.MarginBottomMm,
+                preset.RuledLinePitchMm);
         }
         finally
         {
@@ -289,22 +354,7 @@ public sealed class MainWindow : Window
             if (_fontBox.SelectedItem is string fontName)
                 _font = HersheyFont.LoadByName(_fontsDir, fontName);
 
-            _preset.FontName = _fontBox.SelectedItem?.ToString() ?? _preset.FontName;
-            _preset.PageWidthMm = Parse(_pageWidth.Text, _preset.PageWidthMm);
-            _preset.PageHeightMm = Parse(_pageHeight.Text, _preset.PageHeightMm);
-            _preset.MarginLeftMm = Parse(_marginLeft.Text, _preset.MarginLeftMm);
-            _preset.MarginRightMm = Parse(_marginRight.Text, _preset.MarginRightMm);
-            _preset.MarginTopMm = Parse(_marginTop.Text, _preset.MarginTopMm);
-            _preset.MarginBottomMm = Parse(_marginBottom.Text, _preset.MarginBottomMm);
-            _preset.LineSpacingMm = Parse(_lineSpacing.Text, _preset.LineSpacingMm);
-            _preset.LetterSpacingUnits = Parse(_letterSpacing.Text, _preset.LetterSpacingUnits);
-            _preset.FontScale = Math.Max(0.05, _fontScale.Value);
-            _preset.HandwritingVariationPercent = (int)Math.Round(_variation.Value);
-            _preset.VariationSeed = (int)Parse(_seed.Text, _preset.VariationSeed);
-            _preset.SingleFileWithM0 = _singleFile.IsChecked == true;
-            _preset.DrawTables = _drawTables.IsChecked == true;
-            _preset.DrawEquations = _drawEquations.IsChecked == true;
-            _preset.Normalize();
+            SyncUiToCurrentPreset();
 
             var options = new GCodeGenerationOptions
             {
@@ -365,8 +415,14 @@ public sealed class MainWindow : Window
 
         _pageIndex = Math.Clamp(_pageIndex, 0, layout.Pages.Count - 1);
         PageLayout page = layout.Pages[_pageIndex];
-        _preview.PageWidthMm = _preset.PageWidthMm;
-        _preview.PageHeightMm = _preset.PageHeightMm;
+        _preview.SetPageLayout(
+            _preset.PageWidthMm,
+            _preset.PageHeightMm,
+            _preset.MarginLeftMm,
+            _preset.MarginRightMm,
+            _preset.MarginTopMm,
+            _preset.MarginBottomMm,
+            _preset.RuledLinePitchMm);
         _preview.Polylines = page.Polylines;
         _preview.InvalidateVisual();
         _pageInfo.Text = $"Page {_pageIndex + 1}/{layout.Pages.Count} · {page.Polylines.Count} strokes";
@@ -594,5 +650,276 @@ public sealed class MainWindow : Window
         {
             SetStatus($"Could not export: {ex.Message}");
         }
+    }
+
+    private void OnPresetSelectionChanged()
+    {
+        if (_suppressEvents || _presetBox.SelectedItem is not string name)
+            return;
+
+        PagePreset? loaded = PagePresetStore.LoadPreset(name);
+        if (loaded is null)
+            return;
+
+        ApplyPresetToUi(loaded);
+        _settings.LastPresetName = loaded.PresetName;
+        _settings.Save();
+        GeneratePreview();
+    }
+
+    private void SyncUiToCurrentPreset()
+    {
+        _preset.FontName = _fontBox.SelectedItem?.ToString() ?? _preset.FontName;
+        _preset.PageWidthMm = Parse(_pageWidth.Text, _preset.PageWidthMm);
+        _preset.PageHeightMm = Parse(_pageHeight.Text, _preset.PageHeightMm);
+        _preset.MarginLeftMm = Parse(_marginLeft.Text, _preset.MarginLeftMm);
+        _preset.MarginRightMm = Parse(_marginRight.Text, _preset.MarginRightMm);
+        _preset.MarginTopMm = Parse(_marginTop.Text, _preset.MarginTopMm);
+        _preset.MarginBottomMm = Parse(_marginBottom.Text, _preset.MarginBottomMm);
+        _preset.LineSpacingMm = Parse(_lineSpacing.Text, _preset.LineSpacingMm);
+        _preset.RuledLinePitchMm = Parse(_ruledPitch.Text, _preset.RuledLinePitchMm);
+        _preset.LetterSpacingUnits = Parse(_letterSpacing.Text, _preset.LetterSpacingUnits);
+        _preset.FontScale = Math.Max(0.05, _fontScale.Value);
+        _preset.HandwritingVariationPercent = (int)Math.Round(_variation.Value);
+        _preset.VariationSeed = (int)Parse(_seed.Text, _preset.VariationSeed);
+        _preset.SingleFileWithM0 = _singleFile.IsChecked == true;
+        _preset.DrawTables = _drawTables.IsChecked == true;
+        _preset.DrawEquations = _drawEquations.IsChecked == true;
+        _preset.Normalize();
+    }
+
+    private async Task SavePresetDialogAsync()
+    {
+        SyncUiToCurrentPreset();
+
+        var nameBox = new TextBox
+        {
+            Text = string.IsNullOrWhiteSpace(_preset.PresetName) ? "My Book Layout" : _preset.PresetName,
+            Watermark = "Preset name (e.g. A5 Journal)"
+        };
+
+        var okBtn = new Button { Content = "Save", IsDefault = true };
+        var cancelBtn = new Button { Content = "Cancel", IsCancel = true };
+
+        var dlg = new Window
+        {
+            Title = "Save Page / Book Preset",
+            Width = 380,
+            Height = 160,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(12),
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = "Preset name (saves page size, margins, font, scale, spacing):" },
+                    nameBox,
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { cancelBtn, okBtn }
+                    }
+                }
+            }
+        };
+
+        string? chosenName = null;
+        okBtn.Click += (_, _) =>
+        {
+            chosenName = nameBox.Text?.Trim();
+            dlg.Close();
+        };
+        cancelBtn.Click += (_, _) => dlg.Close();
+
+        await dlg.ShowDialog(this);
+        if (string.IsNullOrWhiteSpace(chosenName))
+            return;
+
+        _preset.PresetName = chosenName;
+        PagePresetStore.SavePreset(_preset);
+        _settings.LastPresetName = _preset.PresetName;
+        _settings.Save();
+
+        _suppressEvents = true;
+        try
+        {
+            LoadPresets();
+            _presetBox.SelectedItem = _preset.PresetName;
+        }
+        finally
+        {
+            _suppressEvents = false;
+        }
+
+        GeneratePreview();
+        SetStatus($"Saved preset '{_preset.PresetName}'.");
+    }
+
+    private void DeleteSelectedPreset()
+    {
+        if (_presetBox.SelectedItem is not string name)
+            return;
+
+        List<string> all = PagePresetStore.ListPresetNames();
+        if (all.Count <= 1)
+        {
+            SetStatus("Cannot delete the last remaining preset.");
+            return;
+        }
+
+        if (!PagePresetStore.DeletePreset(name))
+        {
+            SetStatus($"Could not delete preset '{name}'.");
+            return;
+        }
+
+        LoadPresets();
+        string? next = PagePresetStore.ListPresetNames().FirstOrDefault();
+        if (next != null)
+        {
+            PagePreset? loaded = PagePresetStore.LoadPreset(next);
+            if (loaded != null)
+            {
+                ApplyPresetToUi(loaded);
+                _settings.LastPresetName = loaded.PresetName;
+                _settings.Save();
+                GeneratePreview();
+            }
+        }
+        SetStatus($"Deleted preset '{name}'.");
+    }
+
+    private void InsertPageBreakAtCaret()
+    {
+        string text = _input.Text ?? string.Empty;
+        int caret = Math.Clamp(_input.CaretIndex, 0, text.Length);
+        const string marker = "\n[PAGE BREAK]\n";
+        _input.Text = text.Insert(caret, marker);
+        _input.CaretIndex = caret + marker.Length;
+        _input.Focus();
+        GeneratePreview();
+        SetStatus("Inserted [PAGE BREAK] marker. Content after it starts on the next page.");
+    }
+
+    private void BuildFindBar()
+    {
+        var prevBtn = new Button { Content = "Prev", Padding = new Thickness(6, 2) };
+        var nextBtn = new Button { Content = "Next", Padding = new Thickness(6, 2) };
+        var closeBtn = new Button { Content = "×", Padding = new Thickness(6, 2) };
+
+        _findBox.Width = 140;
+        _findBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                FindText(!e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                e.Handled = true;
+            }
+        };
+        _findBox.TextChanged += (_, _) => UpdateFindStatus();
+        _findMatchCase.IsCheckedChanged += (_, _) => UpdateFindStatus();
+        prevBtn.Click += (_, _) => FindText(forward: false);
+        nextBtn.Click += (_, _) => FindText(forward: true);
+        closeBtn.Click += (_, _) => ToggleFindBar(false);
+
+        _findBar.Child = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                _findBox,
+                prevBtn,
+                nextBtn,
+                _findMatchCase,
+                _findStatus,
+                closeBtn
+            }
+        };
+    }
+
+    private void ToggleFindBar(bool show)
+    {
+        _findBar.IsVisible = show;
+        if (show)
+        {
+            _findBox.Focus();
+            _findBox.SelectAll();
+            UpdateFindStatus();
+        }
+        else
+        {
+            _input.Focus();
+        }
+    }
+
+    private void UpdateFindStatus()
+    {
+        string query = _findBox.Text ?? string.Empty;
+        string haystack = _input.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(query))
+        {
+            _findStatus.Text = string.Empty;
+            return;
+        }
+
+        StringComparison cmp = _findMatchCase.IsChecked == true
+            ? StringComparison.Ordinal
+            : StringComparison.OrdinalIgnoreCase;
+
+        int count = 0;
+        int pos = 0;
+        while ((pos = haystack.IndexOf(query, pos, cmp)) >= 0)
+        {
+            count++;
+            pos += query.Length;
+        }
+
+        _findStatus.Text = count == 0 ? "0 matches" : $"{count} match(es)";
+    }
+
+    private void FindText(bool forward)
+    {
+        string query = _findBox.Text ?? string.Empty;
+        string haystack = _input.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(haystack))
+        {
+            _findStatus.Text = "0 matches";
+            return;
+        }
+
+        StringComparison cmp = _findMatchCase.IsChecked == true
+            ? StringComparison.Ordinal
+            : StringComparison.OrdinalIgnoreCase;
+
+        int matchIndex;
+        if (forward)
+        {
+            int start = Math.Clamp(Math.Max(_input.SelectionStart, _input.SelectionEnd), 0, haystack.Length);
+            matchIndex = haystack.IndexOf(query, start, cmp);
+            if (matchIndex < 0 && start > 0)
+                matchIndex = haystack.IndexOf(query, 0, cmp);
+        }
+        else
+        {
+            int start = Math.Clamp(Math.Min(_input.SelectionStart, _input.SelectionEnd) - 1, 0, haystack.Length - 1);
+            matchIndex = haystack.LastIndexOf(query, start, cmp);
+            if (matchIndex < 0)
+                matchIndex = haystack.LastIndexOf(query, haystack.Length - 1, cmp);
+        }
+
+        if (matchIndex < 0)
+        {
+            _findStatus.Text = "Not found";
+            return;
+        }
+
+        _input.SelectionStart = matchIndex;
+        _input.SelectionEnd = matchIndex + query.Length;
+        _input.CaretIndex = matchIndex + query.Length;
+        _input.Focus();
+        UpdateFindStatus();
     }
 }

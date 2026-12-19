@@ -72,8 +72,8 @@ namespace _3DWriter.Core
             {
                 char c = source[i];
 
-                // Preserve line endings and normalize tabs
-                if (c == '\r' || c == '\n')
+                // Preserve line endings and explicit form-feed page breaks, and normalize tabs
+                if (c == '\r' || c == '\n' || c == '\f')
                 {
                     output.Append(c);
                     i++;

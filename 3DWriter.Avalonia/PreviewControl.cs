@@ -11,6 +11,11 @@ public sealed class PreviewControl : Control
     private IReadOnlyList<PlotPolyline>? _polylines;
     private double _pageWidthMm = 210.0;
     private double _pageHeightMm = 297.0;
+    private double _marginLeftMm = 20.0;
+    private double _marginRightMm = 20.0;
+    private double _marginTopMm = 20.0;
+    private double _marginBottomMm = 20.0;
+    private double _ruledLinePitchMm;
 
     public IReadOnlyList<PlotPolyline>? Polylines
     {
@@ -42,6 +47,18 @@ public sealed class PreviewControl : Control
         }
     }
 
+    public void SetPageLayout(double widthMm, double heightMm, double marginLeftMm, double marginRightMm, double marginTopMm, double marginBottomMm, double ruledLinePitchMm)
+    {
+        _pageWidthMm = widthMm;
+        _pageHeightMm = heightMm;
+        _marginLeftMm = marginLeftMm;
+        _marginRightMm = marginRightMm;
+        _marginTopMm = marginTopMm;
+        _marginBottomMm = marginBottomMm;
+        _ruledLinePitchMm = ruledLinePitchMm;
+        InvalidateVisual();
+    }
+
     public PreviewControl()
     {
     }
@@ -62,6 +79,33 @@ public sealed class PreviewControl : Control
 
         var pageRect = new Rect(offsetX, offsetY, _pageWidthMm * scale, _pageHeightMm * scale);
         context.DrawRectangle(Brushes.Transparent, new Pen(Brushes.Gray, 1), pageRect);
+
+        double innerWidthMm = _pageWidthMm - _marginLeftMm - _marginRightMm;
+        double innerHeightMm = _pageHeightMm - _marginTopMm - _marginBottomMm;
+        if (innerWidthMm > 0 && innerHeightMm > 0)
+        {
+            var marginRect = new Rect(
+                offsetX + _marginLeftMm * scale,
+                offsetY + _marginTopMm * scale,
+                innerWidthMm * scale,
+                innerHeightMm * scale);
+            var marginPen = new Pen(new SolidColorBrush(Color.FromRgb(210, 210, 210)), 1, new DashStyle(new[] { 4.0, 4.0 }, 0));
+            context.DrawRectangle(Brushes.Transparent, marginPen, marginRect);
+
+            if (_ruledLinePitchMm > 0.5)
+            {
+                var rulePen = new Pen(new SolidColorBrush(Color.FromRgb(220, 232, 246)), 0.8);
+                double maxY = _pageHeightMm - _marginBottomMm;
+                for (double y = _marginTopMm; y <= maxY + 1e-6; y += _ruledLinePitchMm)
+                {
+                    double py = offsetY + y * scale;
+                    context.DrawLine(
+                        rulePen,
+                        new Point(offsetX + _marginLeftMm * scale, py),
+                        new Point(offsetX + (_pageWidthMm - _marginRightMm) * scale, py));
+                }
+            }
+        }
 
         var pen = new Pen(Brushes.DarkBlue, 0.8);
         foreach (var polyline in _polylines)

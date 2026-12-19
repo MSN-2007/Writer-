@@ -315,46 +315,65 @@ namespace _3DWriter.Core
                 string para = paragraphs[pIdx];
                 int lineNumber = pIdx + 1;
 
-                if (para.Length == 0)
+                if (para.Trim().Equals("[PAGE BREAK]", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
-                        FlushPage();
-                    cursorY += linePitchMm;
-                    currentPageLines++;
+                    FlushPage();
                     continue;
                 }
 
-                string effectivePara = para;
-                if (!preset.DrawEquations && EquationParser.ContainsEquationSyntax(para))
+                string[] pageSegments = para.Split('\f');
+                for (int segIdx = 0; segIdx < pageSegments.Length; segIdx++)
                 {
-                    effectivePara = EquationParser.ReplaceWithMarker(para);
-                }
-
-                List<List<SourceChar>> wrappedLines = WrapParagraphToWidth(
-                    effectivePara,
-                    lineNumber,
-                    font,
-                    scale,
-                    letterSpacingMm,
-                    printableWidth,
-                    preset.DrawEquations);
-
-                foreach (List<SourceChar> lineChars in wrappedLines)
-                {
-                    if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
+                    if (segIdx > 0)
                     {
                         FlushPage();
                     }
 
-                    double cursorX = preset.MarginLeftMm;
-                    foreach (SourceChar sc in lineChars)
+                    string segment = pageSegments[segIdx];
+                    if (segment.Length == 0)
                     {
-                        EmitGlyphRun(sc, cursorX, cursorY, ref origPoints, ref simpPoints);
-                        cursorX += MeasureCharAdvance(sc, font, scale, letterSpacingMm);
+                        if (segIdx == 0 && pageSegments.Length == 1)
+                        {
+                            if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
+                                FlushPage();
+                            cursorY += linePitchMm;
+                            currentPageLines++;
+                        }
+                        continue;
                     }
 
-                    cursorY += linePitchMm;
-                    currentPageLines++;
+                    string effectivePara = segment;
+                    if (!preset.DrawEquations && EquationParser.ContainsEquationSyntax(segment))
+                    {
+                        effectivePara = EquationParser.ReplaceWithMarker(segment);
+                    }
+
+                    List<List<SourceChar>> wrappedLines = WrapParagraphToWidth(
+                        effectivePara,
+                        lineNumber,
+                        font,
+                        scale,
+                        letterSpacingMm,
+                        printableWidth,
+                        preset.DrawEquations);
+
+                    foreach (List<SourceChar> lineChars in wrappedLines)
+                    {
+                        if (currentPageLines > 0 && cursorY > maxBaselineTopY + 1e-6)
+                        {
+                            FlushPage();
+                        }
+
+                        double cursorX = preset.MarginLeftMm;
+                        foreach (SourceChar sc in lineChars)
+                        {
+                            EmitGlyphRun(sc, cursorX, cursorY, ref origPoints, ref simpPoints);
+                            cursorX += MeasureCharAdvance(sc, font, scale, letterSpacingMm);
+                        }
+
+                        cursorY += linePitchMm;
+                        currentPageLines++;
+                    }
                 }
             }
 

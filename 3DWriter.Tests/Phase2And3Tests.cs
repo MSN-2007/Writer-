@@ -265,5 +265,41 @@ namespace _3DWriter.Tests
                 Directory.Delete(tempDir, true);
             }
         }
+
+        [Fact]
+        public void ExplicitPageBreakMarker_StartsContentOnNextPage()
+        {
+            HersheyFont font = LoadCursiveFont();
+            PagePreset preset = new PagePreset();
+
+            PagedLayoutResult layout = TextLayoutEngine.LayoutText(
+                "Program 1\n[PAGE BREAK]\nProgram 2",
+                font,
+                preset,
+                0.03);
+
+            Assert.False(layout.HasError);
+            Assert.Equal(2, layout.Pages.Count);
+            Assert.NotEmpty(layout.Pages[0].Polylines);
+            Assert.NotEmpty(layout.Pages[1].Polylines);
+        }
+
+        [Fact]
+        public void FormFeed_PreservedByCharacterFilter_AndStartsNextPage()
+        {
+            HersheyFont font = LoadCursiveFont();
+            CharacterFilterResult filtered = CharacterFilter.Filter("One\fTwo", font);
+            Assert.Equal(0, filtered.SkippedCount);
+            Assert.Equal("One\fTwo", filtered.FilteredText);
+
+            PagedLayoutResult layout = TextLayoutEngine.LayoutText(
+                filtered.FilteredText,
+                font,
+                new PagePreset(),
+                0.03);
+
+            Assert.False(layout.HasError);
+            Assert.Equal(2, layout.Pages.Count);
+        }
     }
 }
