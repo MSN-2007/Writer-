@@ -4,7 +4,7 @@ A `.NET 8.0` fork of [boy1dr/3DWriter](https://github.com/boy1dr/3DWriter) adapt
 
 Runs on **Windows, Linux, and macOS** via the cross-platform Avalonia GUI (`3DWriter.Avalonia`) and CLI (`3DWriter.Cli`), plus the classic Windows Forms desktop UI (`3DWriter`) on Windows.
 
-> **Important Notice:** No physical hardware testing has been performed with this build. All machine defaults (`M3 S300` pen up, `M3 S650` pen down, `G4 P0.3` dwell, and axis directions) are **unverified placeholders**. Always inspect output in the built-in **G-Code Simulator** and test with **Dry run** enabled before putting a pen on paper.
+> **Important Notice:** Bench serial streaming to `COM5` (`Grbl 1.1h`, `[OPT:V,15,128]`) has been verified with [test.gcode](test.gcode) (`27/27` lines streamed cleanly), **but full pen-on-paper calibration has NOT been completed yet**. All machine defaults (`M3 S300` pen up, `M3 S650` pen down, `G4 P0.3` dwell, steps/mm, and axis directions) remain **unverified placeholders** — stock GRBL 1.1h lacks 50 Hz SG90 servo PWM and CoreXY (`C`). Always inspect output in the built-in **G-Code Simulator** and test with **Dry run** enabled before putting a pen on paper.
 
 ---
 

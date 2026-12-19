@@ -59,9 +59,11 @@ pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 - **Never push directly to `main`**: Open a PR using `.github/PULL_REQUEST_TEMPLATE.md` targeting `main`.
 - **Integrator / Lead Role**: Merges approved PRs in dependency order, resolves cross-workstream conflicts, runs full CI (`Debug` + `Release` + coverage), and manages `version.txt`, `AssemblyInfo.cs`, `CHANGELOG.md`, and release tags.
 
-## 6. Current Feature State (2026-12-19)
-- Automated suite: **76/76 passing** (Debug/Release), with `pwsh scripts/verify.ps1 -Release -SkipFormat` green. No physical hardware verification.
-- Direct Serial Streaming: `GrblStreamer` (`System.IO.Ports` `8.0.0`) streams G-code directly over USB serial (`ok`/`error:`/`ALARM:`, `M0` Hold + `~` resume, `!`/`0x18` + pen-up abort) from WinForms **Stream to Machine**, Avalonia **Stream to Machine (Serial)**, and `3DWriter.Cli stream` / `write --port`.
+## 6. Current Feature State (2026-12-20)
+- Automated suite: **78/78 passing** (Debug/Release), with `pwsh scripts/verify.ps1 -Release -SkipFormat` green.
+- Hardware bench status: Connected to `COM5` (`Grbl 1.1h`, `[OPT:V,15,128]`), fixed Arduino DTR boot-wait in `SerialGrblTransport`, and streamed `test.gcode` (`27/27` lines) + servo sweep (`M3 S0..S1000`, `M5`) cleanly. Physical pen-on-paper calibration and GRBL-Servo/CoreXY firmware verification are still pending.
+- UI & Web: Both WinForms (`3DWriter`) and Avalonia (`3DWriter.Avalonia`) include inline Hershey Font dropdown sentence previews, visual G-Code Simulators (`GCodeSimulatorForm` / `GCodeSimulatorWindow`), **Set Home** (`G92 X0 Y0`) / **Reset Home** (`G0 X0 Y0` + `G92.1`), Dark/Light theme, and **Stream to Machine**. A browser-based `3DWriter.Web` app is maintained on the `web-app` branch.
+- Direct Serial Streaming: `GrblStreamer` (`System.IO.Ports` `8.0.0`) streams G-code directly over USB serial (`WaitForGrblBoot`, `ok`/`error:`/`ALARM:`, `M0` Hold + `~` resume, `!`/`0x18` + pen-up abort) from WinForms **Stream to Machine**, Avalonia **Stream to Machine (Serial)**, and `3DWriter.Cli stream` / `write --port`.
 - CLI: `3DWriter.Cli` supports `write <file.pdf|.docx|.txt> [--send-ugs | --port <COM3>]`, `stream`, `ports`, `generate`, `simulate`, `fonts`, `info`.
 - Diagnostics & Packaging: `DiagnosticLog.ExportDiagnosticBundle` creates diagnostic `.zip` bundles; `scripts/installer.iss` provides Inno Setup Windows installer packaging; `.github/workflows/codeql.yml` configures C# CodeQL analysis.
 - UGS: managed `jobs/` exports, `.exe`/`.jar`/`.app` launch, combined M0 job for split exports, immediate child-failure detection, empty-combined rejection, all generated files reported, no fallback when a configured UGS path is missing, and failure results instead of thrown exceptions for jobs-directory/write errors.

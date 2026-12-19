@@ -303,3 +303,24 @@
 - `pwsh scripts/verify.ps1 -Release -SkipFormat`: Debug & Release builds 0 warnings / 0 errors, `76/76` tests passed in both configurations, `3DWriter.Avalonia --selftest` and `3DWriter.Cli info` passed, `git diff --check` passed.
 - Commit: `f3e7f5c` (code/tests/installer), followed by doc updates.
 - **Hardware Status:** Not verified on physical plotter hardware.
+
+---
+
+## Inline Font Dropdown Previews, Avalonia Visual Simulator, Set/Reset Home, `web-app` Branch & Initial `COM5` Bench Test
+**Date:** 2026-12-19 / 2026-12-20
+**Status:** Built & verified (`78/78` tests passed); initial `COM5` serial stream verified with `test.gcode`, full pen-on-paper calibration pending
+
+### Changes Implemented
+1. **Inline Font Dropdown Previews (`Core/HersheyFont.cs`, `3DWriter/Form1.cs`, `3DWriter.Avalonia/MainWindow.cs`)**:
+   - Added `HersheyFont.GetPreviewSentence(...)` and rendered live grouped **Simple fonts** / **Complex fonts** Hershey sentence previews directly inside both WinForms (`OwnerDrawVariable`) and Avalonia (`ItemTemplate`) font dropdowns (`8c9401b`).
+2. **Avalonia Visual G-Code Simulator (`3DWriter.Avalonia/GCodeSimulatorWindow.cs`)**:
+   - Replaced the text-only simulation dialog with an interactive visual simulator featuring page canvas, pen-down/pen-up paths, live pen head dot, Play/Pause, scrubber, metrics panel, and `Load .gcode...` (`b9c8f2c`).
+3. **Set Home & Reset Home (`Core/GCodeGenerator.cs`, `Form1.cs`, `MainWindow.cs`, `3DWriter.Web`)**:
+   - Added safe `GenerateSetHomeGCode` (`G92 X0 Y0`) and `GenerateResetHomeGCode` (`G0 X0 Y0` + `G92.1`) without `G28`, plus **Set Home** / **Reset Home** buttons across WinForms, Avalonia (`fb931cf`), and `3DWriter.Web` (`d8bb097` on `web-app` branch).
+4. **Web App (`web-app` branch — `3DWriter.Web`)**:
+   - Created `web-app` branch with ASP.NET Core Minimal API + browser UI (`index.html`/`styles.css`/`app.js`) for `.txt`/`.docx`/`.pdf` import, inline visual font dropdown, `[PAGE BREAK]`/`[PAUSE]`, live SVG preview, interactive simulator, and `.gcode` download (`04a5ccd`, `d8bb097`).
+5. **Initial Live Hardware Bench Test on `COM5` (`Core/GrblStreamer.cs`, `test.gcode`, `README.md`)**:
+   - Probed `COM5` @ `115200`: detected stock `Grbl 1.1h` (`[VER:1.1h.20190830:]`, `[OPT:V,15,128]`, `$100=$101=250`, `$22=0`).
+   - Caught & fixed Arduino Uno DTR reset timing bug by adding `WaitForGrblBoot()` in `SerialGrblTransport`, added `test.gcode`, and streamed all `27/27` lines cleanly to `COM5` (`fb01e0f`).
+   - Added Arduino Uno + CNC Shield v3 + A4988 + SG90 (`Z+` / `D11`) circuit diagram (`da10f5f`) and main app document-to-handwriting workflow (`896d1e6`) to `README.md`.
+   - **Hardware Status:** Serial streaming & GRBL `ok` handshaking verified on `COM5`; physical pen-on-paper writing, steps/mm (`$100/$101`), CoreXY (`C`), and 50 Hz SG90 servo firmware (`GRBL-Servo`) are still pending user calibration.
