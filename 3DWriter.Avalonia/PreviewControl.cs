@@ -16,6 +16,18 @@ public sealed class PreviewControl : Control
     private double _marginTopMm = 20.0;
     private double _marginBottomMm = 20.0;
     private double _ruledLinePitchMm;
+    private double _zoomFactor = 1.0;
+
+    public double ZoomFactor
+    {
+        get => _zoomFactor;
+        set
+        {
+            _zoomFactor = Math.Clamp(value, 1.0, 4.0);
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
 
     public IReadOnlyList<PlotPolyline>? Polylines
     {
@@ -63,6 +75,16 @@ public sealed class PreviewControl : Control
     {
     }
 
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (_zoomFactor <= 1.01)
+            return base.MeasureOverride(availableSize);
+
+        double w = double.IsInfinity(availableSize.Width) ? 600 : availableSize.Width;
+        double h = double.IsInfinity(availableSize.Height) ? 700 : availableSize.Height;
+        return new Size(w * _zoomFactor, h * _zoomFactor);
+    }
+
     public override void Render(DrawingContext context)
     {
         context.DrawRectangle(Brushes.White, null, Bounds);
@@ -89,7 +111,7 @@ public sealed class PreviewControl : Control
                 offsetY + _marginTopMm * scale,
                 innerWidthMm * scale,
                 innerHeightMm * scale);
-            var marginPen = new Pen(new SolidColorBrush(Color.FromRgb(210, 210, 210)), 1, new DashStyle(new[] { 4.0, 4.0 }, 0));
+            var marginPen = new Pen(new SolidColorBrush(Color.FromRgb(220, 140, 140)), 0.9, new DashStyle(new[] { 4.0, 4.0 }, 0));
             context.DrawRectangle(Brushes.Transparent, marginPen, marginRect);
 
             if (_ruledLinePitchMm > 0.5)

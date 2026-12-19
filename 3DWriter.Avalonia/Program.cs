@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using _3DWriter.Core;
 
@@ -35,6 +36,7 @@ public sealed class App : Application
 {
     public override void OnFrameworkInitializationCompleted()
     {
+        RequestedThemeVariant = ThemeVariant.Light;
         Styles.Add(new FluentTheme());
 
         if (Application.Current?.ApplicationLifetime is ClassicDesktopStyleApplicationLifetime desktop)
