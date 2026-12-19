@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Core", "3DWriter.C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Avalonia", "3DWriter.Avalonia\3DWriter.Avalonia.csproj", "{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "3DWriter.Web", "3DWriter.Web\3DWriter.Web.csproj", "{CDE6672D-7862-4927-92B4-E701C9020CB0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -39,6 +41,10 @@ Global
 		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8AAD4E28-F64E-43F3-93BE-8C6EFC740971}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CDE6672D-7862-4927-92B4-E701C9020CB0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CDE6672D-7862-4927-92B4-E701C9020CB0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CDE6672D-7862-4927-92B4-E701C9020CB0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CDE6672D-7862-4927-92B4-E701C9020CB0}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

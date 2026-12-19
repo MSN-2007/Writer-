@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3DWriter Web — GRBL Pen Plotter G-Code Generator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>3DWriter Web</strong>
+      <span class="badge">GRBL G-Code</span>
+    </div>
+    <div class="font-picker-wrap">
+      <label>Font</label>
+      <div class="font-dropdown" id="fontDropdown">
+        <button type="button" class="font-dropdown-btn" id="fontDropdownBtn">
+          <span id="selectedFontLabel">cursive</span> ▾
+        </button>
+        <div class="font-dropdown-menu hidden" id="fontDropdownMenu"></div>
+      </div>
+      <label class="inline-check"><input type="checkbox" id="simpleFontsOnly" /> Simple Fonts</label>
+    </div>
+    <div class="top-actions">
+      <label class="btn file-btn">
+        Open .txt/.docx/.pdf
+        <input type="file" id="fileUpload" accept=".txt,.docx,.pdf" hidden />
+      </label>
+      <button type="button" class="btn" id="themeToggle">Dark Theme</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: Input -->
+    <section class="panel left-col">
+      <div class="panel-header">
+        <h2>Text Input</h2>
+        <div class="btn-group">
+          <button type="button" class="btn btn-sm" id="btnPageBreak">+ Page Break</button>
+          <button type="button" class="btn btn-sm" id="btnPause">+ Pause</button>
+          <button type="button" class="btn btn-sm" id="btnToggleFind">Find</button>
+        </div>
+      </div>
+
+      <div class="find-bar hidden" id="findBar">
+        <input type="text" id="findQuery" placeholder="Find text..." />
+        <button type="button" class="btn btn-sm" id="btnFindPrev">Prev</button>
+        <button type="button" class="btn btn-sm" id="btnFindNext">Next</button>
+        <span id="findCount"></span>
+      </div>
+
+      <textarea id="inputText" spellcheck="false">Welcome to 3DWriter Web
+[PAUSE]
+Draw your handwriting with pauses and page breaks.
+[PAGE BREAK]
+Page 2 starts here.</textarea>
+
+      <div class="slider-row">
+        <label for="fontScale">Font Size</label>
+        <input type="range" id="fontScale" min="0.05" max="1.0" step="0.01" value="0.2" />
+        <span id="fontMmReadout">6.4 mm</span>
+      </div>
+
+      <div class="slider-row">
+        <label for="variation">Variation</label>
+        <input type="range" id="variation" min="0" max="100" step="1" value="0" />
+        <span id="variationReadout">0%</span>
+        <label for="seed">Seed</label>
+        <input type="number" id="seed" value="42" class="num-sm" />
+      </div>
+
+      <div class="guide-box">
+        <strong>Scale guide</strong>
+        <div>Letter Writing: 7.5mm · Heading: 13mm · Title: 18.5mm</div>
+        <div class="muted">Use <code>[PAGE BREAK]</code>, <code>[PAUSE]</code> (M0), or <code>[PAUSE 5]</code> (5s dwell).</div>
+      </div>
+    </section>
+
+    <!-- Center Column: Preview / Simulator / G-Code -->
+    <section class="panel center-col">
+      <div class="panel-header">
+        <div class="tabs">
+          <button type="button" class="tab active" data-tab="preview">Preview</button>
+          <button type="button" class="tab" data-tab="simulator">Simulator</button>
+          <button type="button" class="tab" data-tab="gcode">G-Code</button>
+        </div>
+        <div class="page-nav" id="pageNav">
+          <button type="button" class="btn btn-sm" id="btnPrevPage">&lt; Prev</button>
+          <span id="pageIndicator">Page 1 of 1</span>
+          <button type="button" class="btn btn-sm" id="btnNextPage">Next &gt;</button>
+        </div>
+      </div>
+
+      <div class="tab-pane active" id="pane-preview">
+        <div class="canvas-wrap">
+          <svg id="previewSvg" viewBox="0 0 210 297" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="pane-simulator">
+        <div class="sim-controls">
+          <button type="button" class="btn btn-sm" id="btnSimPlay">Play</button>
+          <button type="button" class="btn btn-sm" id="btnSimReset">Reset</button>
+          <input type="range" id="simScrubber" min="0" max="1" value="1" />
+          <span id="simMoveLabel">Move 0/0</span>
+          <label class="inline-check"><input type="checkbox" id="simShowTravel" checked /> Travel</label>
+        </div>
+        <div class="canvas-wrap">
+          <svg id="simSvg" viewBox="0 0 210 297" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div class="sim-metrics" id="simMetrics"></div>
+      </div>
+
+      <div class="tab-pane" id="pane-gcode">
+        <div class="gcode-actions">
+          <button type="button" class="btn btn-sm" id="btnCopyGCode">Copy G-Code</button>
+          <span class="muted" id="gcodeLineCount"></span>
+        </div>
+        <textarea id="gcodeOutput" readonly spellcheck="false"></textarea>
+      </div>
+    </section>
+
+    <!-- Right Column: GRBL Settings & Download -->
+    <section class="panel right-col">
+      <h2>GRBL Plotter</h2>
+
+      <div class="form-row">
+        <label>Preset</label>
+        <div class="pair">
+          <select id="presetSelect"></select>
+          <button type="button" class="btn btn-sm" id="btnSavePreset">Save</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label>Page Size</label>
+        <select id="pageSizeSelect">
+          <option value="210x297">A4 (210 x 297 mm)</option>
+          <option value="215.9x279.4">Letter (215.9 x 279.4 mm)</option>
+          <option value="148x210">A5 (148 x 210 mm)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+
+      <div class="form-row"><label>Page W / H</label><div class="pair"><input type="number" id="pageW" value="210" step="0.1" /><input type="number" id="pageH" value="297" step="0.1" /></div></div>
+      <div class="form-row"><label>Margin L / R</label><div class="pair"><input type="number" id="marginL" value="20" step="0.5" /><input type="number" id="marginR" value="20" step="0.5" /></div></div>
+      <div class="form-row"><label>Margin T / B</label><div class="pair"><input type="number" id="marginT" value="20" step="0.5" /><input type="number" id="marginB" value="20" step="0.5" /></div></div>
+      <div class="form-row"><label>Gap / Ruled</label><div class="pair"><input type="number" id="lineGap" value="2" step="0.5" /><input type="number" id="ruledPitch" value="0" step="0.5" /></div></div>
+      <div class="form-row"><label>Letter Spacing</label><input type="number" id="letterSpacing" value="0" step="0.5" /></div>
+
+      <hr />
+      <div class="form-row"><label>Pen Up</label><input type="text" id="penUp" value="M3 S300" /></div>
+      <div class="form-row"><label>Pen Down</label><input type="text" id="penDown" value="M3 S650" /></div>
+      <div class="form-row"><label>Pen Wait (s)</label><input type="number" id="penWait" value="0.3" step="0.05" /></div>
+      <div class="form-row"><label>Pause Cmd</label><input type="text" id="pauseCmd" value="M0" /></div>
+      <div class="form-row"><label>Break Cmd</label><input type="text" id="breakCmd" value="M0" /></div>
+      <div class="form-row"><label>Travel / Draw</label><div class="pair"><input type="number" id="travelSpeed" value="120" /><input type="number" id="drawSpeed" value="50" /></div></div>
+
+      <div class="checks-row">
+        <label><input type="checkbox" id="invX" /> Inv X</label>
+        <label><input type="checkbox" id="invY" /> Inv Y</label>
+        <label><input type="checkbox" id="swapXY" /> Swap</label>
+        <label><input type="checkbox" id="allowNeg" /> Neg</label>
+      </div>
+
+      <div class="checks-col">
+        <label><input type="checkbox" id="dryRun" checked /> Dry run (pen is always up)</label>
+        <label><input type="checkbox" id="singleFileM0" checked /> Single .gcode file with page pauses</label>
+        <label><input type="checkbox" id="drawTables" /> Draw imported DOCX tables</label>
+        <label><input type="checkbox" id="drawEquations" /> Draw linear equations</label>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="btnDownloadGCode">Download G-Code (.gcode)</button>
+      <div class="pair">
+        <button type="button" class="btn" id="btnCalPage">Calibration Page</button>
+        <button type="button" class="btn" id="btnCalPause">Calibrate Pause/Break</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusLeft">Font: cursive</span>
+    <span id="statusCenter">Ready</span>
+    <span class="warn-text">Machine defaults are unverified — test Dry run first</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
