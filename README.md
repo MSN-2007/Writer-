@@ -193,6 +193,51 @@ Releases are built by [.github/workflows/release.yml](.github/workflows/release.
 
 ---
 
+## Hardware Wiring & Circuit Diagram
+
+Target hardware: **Arduino Uno + CNC Shield v3 + 2× A4988 Stepper Drivers + 2× NEMA-17 Steppers + SG90 Servo Pen Lift + 12V DC PSU**.
+
+```text
+                      ┌──────────────────────────────────────────────────┐
+   PC (USB 115200) ──►│  Arduino Uno  +  CNC Shield v3 (stacked)         │
+                      │                                                  │
+   12V 2A–5A DC ─────►│  12V–36V Screw Terminal (+ / -)                  │
+   (Motor Power)      │                                                  │
+                      │  ┌──────────────┐          ┌──────────────┐      │
+                      │  │ X-Axis A4988 │          │ Y-Axis A4988 │      │
+                      │  │ (EN/DIR/STEP)│          │ (EN/DIR/STEP)│      │
+                      │  │ MS1/MS2/MS3  │          │ MS1/MS2/MS3  │      │
+                      │  │ [1/16: all 3]│          │ [1/16: all 3]│      │
+                      │  └──────┬───────┘          └──────┬───────┘      │
+                      │   2B 2A 1A 1B               2B 2A 1A 1B          │
+                      │    │  │  │  │                │  │  │  │          │
+                      │    ▼  ▼  ▼  ▼                ▼  ▼  ▼  ▼          │
+                      │  [Stepper X / A]           [Stepper Y / B]       │
+                      │  (NEMA-17, 4-wire)         (NEMA-17, 4-wire)     │
+                      │                                                  │
+                      │  Z+ Endstop / SpnEn (Arduino D11 PWM) ───► Signal (Orange/Yellow)
+                      │  5V Header (or ext 5V buck, shared GND) ─► VCC    (Red)     ┌──────┐
+                      │  GND Header ─────────────────────────────► GND    (Brown)   │ SG90 │
+                      └─────────────────────────────────────────────────────────────┤Servo │
+                                                                                    └──────┘
+```
+
+### Pinout & Jumper Reference
+| Component | CNC Shield v3 Header | Arduino Uno Pin | Notes |
+|-----------|----------------------|-----------------|-------|
+| **X / Motor A** | `X` A4988 socket (`2B 2A 1A 1B`) | `D2` (STEP), `D5` (DIR), `D8` (EN) | Align A4988 `EN` pin with shield `EN` silkscreen! |
+| **Y / Motor B** | `Y` A4988 socket (`2B 2A 1A 1B`) | `D3` (STEP), `D6` (DIR), `D8` (EN) | Do **not** plug/unplug steppers while 12V is powered! |
+| **Microstepping** | `M0 / M1 / M2` under X & Y drivers | — | All 3 jumpers installed = `1/16` microstepping (`~80 steps/mm` on GT2 20T) |
+| **SG90 Servo Signal** | `Z+` (GRBL 1.1+ PWM) or `SpnEn` | `D11` (PWM) | Requires **GRBL-Servo** firmware (50 Hz PWM); stock GRBL 1.1h uses ~980 Hz |
+| **SG90 Servo Power** | `5V` & `GND` (or external 5V regulator) | `5V` / `GND` | Share `GND` with Arduino if using an external 5V supply |
+| **Motor Power** | Blue `12–36V` terminal block | VIN (isolated) | 12V DC, ≥ 2A; check polarity (`+` / `-`) before powering on |
+
+> **Safety & Firmware Notes:**
+> - **A4988 orientation & Vref:** Always match the `EN` pin on the A4988 module to the `EN` marking on the CNC Shield v3, and tune the A4988 current limit potentiometer (`Vref`) before running.
+> - **Firmware check (`$I`):** Stock GRBL 1.1h (`[OPT:V,15,128]`) does **not** include CoreXY kinematics (`C`) or 50 Hz servo PWM. For a CoreXY belt layout + SG90 servo on D11, flash a GRBL-Servo build with `#define COREXY` enabled (or keep stock GRBL only for Cartesian X/Y without a 50 Hz servo).
+
+---
+
 ## First-Time Hardware Testing Checklist (Dry Run First)
 1. Enable **Dry run** (`pen is always up`).
 2. Place the pen clear above the paper's **top-left corner** and send `G92 X0 Y0` in UGS (or run the **Calibration Page**).
