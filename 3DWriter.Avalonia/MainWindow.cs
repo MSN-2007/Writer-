@@ -179,6 +179,7 @@ public sealed class MainWindow : Window
         Grid.SetColumn(right, 1);
         main.Children.Add(right);
 
+        Grid.SetRow(_status, 2);
         root.Children.Add(_status);
         Content = root;
     }
