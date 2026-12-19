@@ -10,7 +10,7 @@ This repository is a `.NET 8.0` Windows Forms fork of [boy1dr/3DWriter](https://
                 └─> PlotSessionService / TextLayoutEngine (word-wrap, equations, tables, pagination, pauses)
                       ├─> Preview (WinForms Form1 / Avalonia PreviewControl + FontGallery)
                       └─> GCodeGenerator (bounds check, AllowNegativeTravel, collinear merge, GRBL emit)
-                            ├─> UgsLauncher (auto-saves job under jobs/ and launches UGS)
+                      └─> UgsLauncher (managed jobs/ export; combined multi-page jobs; immediate-failure detection; launches UGS)
                             └─> .gcode file(s) ──> GCodeSimulator (independent .gcode parser & metrics)
 ```
 
@@ -58,7 +58,14 @@ pwsh scripts/check-coverage.ps1 -ResultsPath TestResults -MinLineCoverage 0.80
 - **Never push directly to `main`**: Open a PR using `.github/PULL_REQUEST_TEMPLATE.md` targeting `main`.
 - **Integrator / Lead Role**: Merges approved PRs in dependency order, resolves cross-workstream conflicts, runs full CI (`Debug` + `Release` + coverage), and manages `version.txt`, `AssemblyInfo.cs`, `CHANGELOG.md`, and release tags.
 
-## 6. Definition of Done & Safety Rules
+## 6. Current Feature State (2026-12-19)
+- Automated suite: **73/73 passing** (Debug/Release), with `pwsh scripts/verify.ps1 -Release -SkipFormat` green. No physical hardware verification.
+- UGS: managed `jobs/` exports, `.exe`/`.jar`/`.app` launch, combined M0 job for split exports, immediate child-failure detection, empty-combined rejection, all generated files reported, no fallback when a configured UGS path is missing, and failure results instead of thrown exceptions for jobs-directory/write errors.
+- Pause/Break: `[PAUSE]`/`[PAUSE N]`/`[STOP]`/`[PAGE BREAK]`; per-page calibration layouts; Avalonia can send the calibration; WinForms calibration updates preview/nav and can be simulated/sent without regenerating the document; simulator counts M1 as a page pause; combined headers use the custom page-break command.
+- Find: highlights the selected match, uses the query length for the selection, and restarts from the caret when the user moves it.
+- Docs/commits: latest hardening is `b59cb6c` (`Fix UGS launch failures, calibration pages, and find selection`); prior multi-page UGS fix is `57bf145`.
+
+## 7. Definition of Done & Safety Rules
 1. `pwsh scripts/verify.ps1` passes (`0` warnings, `0` errors, formatting clean, `git diff --check` clean).
 2. Automated tests added/updated for every behavior change (core coverage target >= 80%).
 3. `CultureInfo.InvariantCulture` used for all numeric parsing/formatting (`.` decimal separator, never `,`).

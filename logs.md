@@ -245,3 +245,38 @@
    - UGS now detects immediate child-process failure, rejects empty combined jobs, reports all split files, and no longer auto-falls back when a configured UGS path is missing.
    - Avalonia calibration exposes per-page layouts and can send the calibration itself; WinForms calibration updates preview/nav and can be simulated/sent without regenerating the document.
    - Simulator counts M1 as a page pause; combined headers use the custom page-break command; suite is 73/73.
+
+---
+
+## Post-Review UGS/Pause/Find Hardening
+**Date:** 2026-12-19
+**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`73/73` Debug/Release tests, NOT tested on physical hardware)
+
+### Changes Implemented
+1. **UGS launch hardening (`Core/UgsLauncher.cs`, tests)**:
+   - Waits up to 500 ms for the child process; a non-zero exit becomes a failure with stderr/exit code, while a still-running GUI counts as launched.
+   - Rejects split jobs whose combined G-code is empty before launching.
+   - Split sends now report the combined job plus all per-page files and use a message that distinguishes them.
+   - A non-empty configured UGS path that does not exist no longer falls back to auto-discovery; only an empty path auto-discovers.
+   - `SendToUgs` catches prepare/write/launch errors and returns a failure `UgsLaunchResult` instead of throwing (including when `jobsDir` is a file).
+   - Added regression tests for immediate non-zero exit, empty combined, jobs-dir-is-a-file, split/all-files reporting, and the success path.
+2. **Calibration/UI (`3DWriter.Avalonia/MainWindow.cs`, `3DWriter/Form1.cs`, `Core/PlotTypes.cs`, `Core/GCodeGenerator.cs`)**:
+   - `GCodeGenerationResult.Pages` carries per-page layouts from `GeneratePauseBreakCalibration`.
+   - Avalonia uses real per-page calibration previews and sends the calibration without regenerating the document (`_isCalibration`).
+   - WinForms updates calibration preview/nav, tracks `_calibrationLoaded`, and has Simulate/Send use the calibration; failures use a warning/failure title, and calibration jobs get timestamped prefixes.
+   - Calibration margins default NaN to the offset values instead of producing an infinite printable width.
+3. **Pause/simulator consistency**:
+   - Simulator counts `M1` as a page pause; UI labels read `M0/M1`.
+   - Combined G-code headers use the custom `PageBreakCommand`.
+4. **Find (`3DWriter.Avalonia/MainWindow.cs`)**:
+   - Selection now covers the full match (`SelectionEnd = match + query length`), and next/prev restarts from the caret when the user moves it.
+5. **Docs/tests**:
+   - Added a `CHANGELOG.md` entry; updated `AGENT.md`, `AGENTS.md`, and this log.
+   - Suite is 73/73.
+
+### Verification Results
+- Debug and Release builds: 0 warnings, 0 errors.
+- `dotnet test 3DWriter.sln --no-build`: 73/73 passed.
+- `pwsh scripts/verify.ps1 -Release -SkipFormat`: all checks passed.
+- Commit: `b59cb6c` (`Fix UGS launch failures, calibration pages, and find selection`).
+- **Hardware Status:** Not verified on physical plotter hardware.
