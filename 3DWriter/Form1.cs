@@ -47,6 +47,8 @@ namespace _3DWriter
         private readonly ToolStripButton _btnCalibratePause = new ToolStripButton("Calibrate Pause/Break") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnSendToUgs = new ToolStripButton("Send to UGS") { DisplayStyle = ToolStripItemDisplayStyle.Text };
         private readonly ToolStripButton _btnStreamMachine = new ToolStripButton("Stream to Machine") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnSetHome = new ToolStripButton("Set Home") { DisplayStyle = ToolStripItemDisplayStyle.Text };
+        private readonly ToolStripButton _btnResetHome = new ToolStripButton("Reset Home") { DisplayStyle = ToolStripItemDisplayStyle.Text };
 
         private string FontsDir => Path.Combine(AppContext.BaseDirectory, "fonts");
 
@@ -72,6 +74,8 @@ namespace _3DWriter
             _btnCalibratePause.Click += (_, _) => CalibratePauseBreak();
             _btnSendToUgs.Click += (_, _) => SendCurrentToUgs();
             _btnStreamMachine.Click += (_, _) => StreamCurrentToMachine();
+            _btnSetHome.Click += (_, _) => RunHomeCommand(resetHome: false);
+            _btnResetHome.Click += (_, _) => RunHomeCommand(resetHome: true);
             toolStrip1.Items.Add(new ToolStripSeparator());
             toolStrip1.Items.Add(_btnFontGallery);
             toolStrip1.Items.Add(_btnThemeToggle);
@@ -81,6 +85,9 @@ namespace _3DWriter
             toolStrip1.Items.Add(_btnCalibratePause);
             toolStrip1.Items.Add(_btnSendToUgs);
             toolStrip1.Items.Add(_btnStreamMachine);
+            toolStrip1.Items.Add(new ToolStripSeparator());
+            toolStrip1.Items.Add(_btnSetHome);
+            toolStrip1.Items.Add(_btnResetHome);
 
             ConfigureFontDropdownPreview();
         }
@@ -1514,6 +1521,62 @@ namespace _3DWriter
             }
 
             InsertMarkerAtCaret($"[PAUSE {sec.ToString("0.###", CultureInfo.InvariantCulture)}]");
+        }
+
+        private void RunHomeCommand(bool resetHome)
+        {
+            SyncUiToModels();
+            string title = resetHome ? "Reset Home" : "Set Home";
+            string gcode = resetHome
+                ? GCodeGenerator.GenerateResetHomeGCode(_machineProfile)
+                : GCodeGenerator.GenerateSetHomeGCode(_machineProfile);
+
+            string[] ports = SerialGrblTransport.ListPorts();
+            if (!string.IsNullOrWhiteSpace(_machineProfile.SerialPortName) &&
+                Array.Exists(ports, p => string.Equals(p, _machineProfile.SerialPortName, StringComparison.OrdinalIgnoreCase)))
+            {
+                DialogResult mode = MessageBox.Show(
+                    $"{title} G-code ready ({(resetHome ? "lift pen, G0 X0 Y0, G92.1" : "lift pen, G92 X0 Y0")}).\n\n" +
+                    $"Yes = Send directly to {_machineProfile.SerialPortName} @ {_machineProfile.BaudRate}\n" +
+                    "No = Send to UGS\nCancel = Abort",
+                    title,
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Question);
+
+                if (mode == DialogResult.Cancel)
+                    return;
+
+                if (mode == DialogResult.Yes)
+                {
+                    try
+                    {
+                        using var transport = new SerialGrblTransport(_machineProfile.SerialPortName, _machineProfile.BaudRate);
+                        GrblStreamResult res = GrblStreamer.Stream(transport, gcode, safePenUpLine: _machineProfile.PenUpCommand);
+                        string msg = $"{title}: {GrblStreamer.DescribeResult(res)}";
+                        toolStripStatusLabel3.Text = msg;
+                        MessageBox.Show(msg, title, MessageBoxButtons.OK, res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"{title} serial error: {ex.Message}", title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                    return;
+                }
+            }
+
+            var job = new MultiPageGCodeResult
+            {
+                Success = true,
+                PageOutputs = new[] { new PageGCodeOutput { PageNumber = 1, GCode = gcode } },
+                CombinedGCodeWithM0 = gcode
+            };
+            UgsLaunchResult launch = UgsLauncher.SendToUgs(
+                job,
+                singleFileWithM0: true,
+                _machineProfile.UgsExecutablePath,
+                jobPrefix: resetHome ? "reset_home" : "set_home");
+            toolStripStatusLabel3.Text = launch.Message;
+            MessageBox.Show(launch.Message, title, MessageBoxButtons.OK, launch.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
 
         private void StreamCurrentToMachine()

@@ -8,6 +8,43 @@ Runs on **Windows, Linux, and macOS** via the cross-platform Avalonia GUI (`3DWr
 
 ---
 
+## How a Document Becomes Handwritten Notes (Main App Workflow)
+
+```text
+  .pdf / .docx / .txt (or typed text + [PAGE BREAK] / [PAUSE] markers)
+        │
+        ▼  1. DocumentImporter (PdfPig for .pdf, OpenXML for .docx, UTF-8 for .txt; 20 MB cap)
+  Editable text + extracted DOCX tables in the editor
+        │
+        ▼  2. CharacterFilter (strips emojis, Greek letters, unsupported glyphs; reports & highlights)
+  Clean font-compatible text (preserves line breaks, \f, [PAGE BREAK], [PAUSE])
+        │
+        ▼  3. TextLayoutEngine + HersheyFont (.cmf single-stroke vector glyphs)
+  Word-wrapped, paginated vector strokes (margins, ruled pitch, equations, tables, seeded handwriting jitter)
+        │
+        ▼  4. StrokeSimplifier (Ramer-Douglas-Peucker collinear point merging)
+  Smooth, compact stroke polylines + live multi-page preview
+        │
+        ▼  5. GCodeGenerator (bounds check, Invert/Swap axes, mm/s -> mm/min, InvariantCulture)
+  GRBL G-code (G21, G90, G92 X0 Y0, G0/G1, Pen Up/Down + G4 P dwell, M0/G4 pauses, M2)
+        │
+        ├──► 6a. GCodeSimulator (parses .gcode text directly to verify paths, lifts, pauses, & time)
+        ├──► 6b. Send to UGS (UgsLauncher saves managed job under jobs/ and opens UGS)
+        └──► 6c. Stream to Machine (GrblStreamer streams over USB serial: ok/error/M0 Hold + ~ resume)
+        │
+        ▼  7. GRBL + Arduino Uno + CNC Shield + SG90 Servo Pen Plotter
+  Handwritten notes on paper (page by page, pausing at [PAUSE] / [PAGE BREAK])
+```
+
+1. **Import (`DocumentImporter.cs`):** Opens `.txt` directly, extracts paragraphs and table grids from `.docx` (`DocumentFormat.OpenXml`), or extracts text layers from `.pdf` (`PdfPig`; flags image-only PDFs since no OCR is built in). Extracted text loads into the editor so you can edit or insert `[PAGE BREAK]` / `[PAUSE]` / `[PAUSE N]` markers.
+2. **Filter (`CharacterFilter.cs`):** Checks every character against the chosen Hershey `.cmf` font, strips emojis, Greek letters, and unsupported glyphs, and reports/highlights skipped characters so nothing fails silently.
+3. **Vector Font & Handwriting Layout (`HersheyFont.cs`, `TextLayoutEngine.cs`, `HandwritingVariation.cs`):** Converts each character into single-stroke vector polylines (not filled outlines), wraps lines to your margins, aligns to `RuledLinePitchMm` if set, renders optional DOCX tables and linear equations (`^`/`_`), applies deterministic seeded handwriting jitter, and splits into pages automatically (or at `[PAGE BREAK]`/`\f`).
+4. **Stroke Simplification & Live Preview (`StrokeSimplifier.cs`):** Merges nearly collinear points to reduce tiny stepper moves and renders each page live in the preview pane (`Form1` / `3DWriter.Avalonia`).
+5. **Bounds Check & GRBL G-Code Generation (`GCodeGenerator.cs`):** Transforms coordinates (`InvertX`, `InvertY`, `SwapXY`), refuses any move outside page or machine limits (reporting the exact offending line/character), converts `mm/sec` to `mm/min` (`F`), and emits GRBL-only G-code (`G21`, `G90`, `G92 X0 Y0`, configurable `PenUpCommand`/`PenDownCommand` + `G4 P<wait>`, `PauseCommand`/`PageBreakCommand`, and `M2`).
+6. **Simulate & Send to Machine (`GCodeSimulator.cs`, `UgsLauncher.cs`, `GrblStreamer.cs`):** Verify the actual `.gcode` text in the visual **G-Code Simulator**, then either export `.gcode`, click **Send to UGS**, or click **Stream to Machine** over USB serial (always run **Dry run** first on unverified hardware).
+
+---
+
 ## Quick start
 
 Run these commands from the repository root. `.NET 8.0 SDK` is required.

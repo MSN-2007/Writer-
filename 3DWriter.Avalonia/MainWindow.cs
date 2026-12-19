@@ -112,6 +112,8 @@ public sealed class MainWindow : Window
     private readonly Button _simulateBtn = new() { Content = "Simulate GCode", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _calibrationBtn = new() { Content = "Calibration Page", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
     private readonly Button _calPauseBtn = new() { Content = "Calibrate Pause/Break", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly Button _setHomeBtn = new() { Content = "Set Home", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
+    private readonly Button _resetHomeBtn = new() { Content = "Reset Home", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
 
     // Bottom status bar
     private readonly TextBlock _statusFont = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -579,6 +581,17 @@ public sealed class MainWindow : Window
 
         _calPauseBtn.Click += (_, _) => GeneratePauseBreakCalibrationPreview();
         right.Children.Add(_calPauseBtn);
+
+        var homeBtns = new Grid();
+        homeBtns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        homeBtns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _setHomeBtn.Click += async (_, _) => await RunHomeCommandAsync(resetHome: false);
+        _resetHomeBtn.Click += async (_, _) => await RunHomeCommandAsync(resetHome: true);
+        Grid.SetColumn(_setHomeBtn, 0);
+        Grid.SetColumn(_resetHomeBtn, 1);
+        homeBtns.Children.Add(_setHomeBtn);
+        homeBtns.Children.Add(_resetHomeBtn);
+        right.Children.Add(homeBtns);
 
         return rightScroll;
     }
@@ -1218,6 +1231,42 @@ public sealed class MainWindow : Window
             _preset.SingleFileWithM0,
             _profile.UgsExecutablePath);
         SetStatus(launch.Message);
+    }
+
+    private async Task RunHomeCommandAsync(bool resetHome)
+    {
+        SyncUiToCurrentState();
+        string title = resetHome ? "Reset Home" : "Set Home";
+        string gcode = resetHome
+            ? GCodeGenerator.GenerateResetHomeGCode(_profile)
+            : GCodeGenerator.GenerateSetHomeGCode(_profile);
+
+        string[] ports = SerialGrblTransport.ListPorts();
+        if (!string.IsNullOrWhiteSpace(_profile.SerialPortName) &&
+            ports.Contains(_profile.SerialPortName, StringComparer.OrdinalIgnoreCase))
+        {
+            SetStatus($"{title}: streaming to {_profile.SerialPortName}...");
+            GrblStreamResult res = await Task.Run(() =>
+            {
+                using var transport = new SerialGrblTransport(_profile.SerialPortName, _profile.BaudRate);
+                return GrblStreamer.Stream(transport, gcode, safePenUpLine: _profile.PenUpCommand);
+            });
+            SetStatus($"{title}: {GrblStreamer.DescribeResult(res)}");
+            return;
+        }
+
+        var job = new MultiPageGCodeResult
+        {
+            Success = true,
+            PageOutputs = new[] { new PageGCodeOutput { PageNumber = 1, GCode = gcode } },
+            CombinedGCodeWithM0 = gcode
+        };
+        UgsLaunchResult launch = UgsLauncher.SendToUgs(
+            job,
+            singleFileWithM0: true,
+            _profile.UgsExecutablePath,
+            jobPrefix: resetHome ? "reset_home" : "set_home");
+        SetStatus($"{title}: {launch.Message}");
     }
 
     private async Task StreamCurrentToMachineAsync()

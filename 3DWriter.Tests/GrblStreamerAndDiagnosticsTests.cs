@@ -144,5 +144,32 @@ namespace _3DWriter.Tests
                 Assert.True(drawableCount > 0, $"Font '{font.Name}' produced 0 drawable preview glyphs.");
             }
         }
+
+        [Fact]
+        public void GCodeGenerator_SetHomeAndResetHome_EmitExpectedSafeGrblCommands()
+        {
+            var profile = new MachineProfile
+            {
+                PenUpCommand = "M3 S300",
+                PenMoveWaitSeconds = 0.3,
+                DefaultTravelSpeedMmPerSec = 100.0
+            };
+
+            string setHome = GCodeGenerator.GenerateSetHomeGCode(profile);
+            Assert.Contains("G21", setHome);
+            Assert.Contains("G90", setHome);
+            Assert.Contains("M3 S300", setHome);
+            Assert.Contains("G4 P0.3", setHome);
+            Assert.Contains("G92 X0 Y0", setHome);
+            Assert.Contains("M2", setHome);
+            Assert.DoesNotContain("G28", setHome);
+
+            string resetHome = GCodeGenerator.GenerateResetHomeGCode(profile);
+            Assert.Contains("M3 S300", resetHome);
+            Assert.Contains("G0 X0 Y0 F6000", resetHome);
+            Assert.Contains("G92.1", resetHome);
+            Assert.Contains("M2", resetHome);
+            Assert.DoesNotContain("G28", resetHome);
+        }
     }
 }
