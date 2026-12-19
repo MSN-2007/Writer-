@@ -211,7 +211,7 @@ namespace _3DWriter.Core
 
                         case 'M':
                             int mCode = (int)Math.Round(val);
-                            if (mCode == 0)
+                            if (mCode == 0 || mCode == 1)
                             {
                                 pagePauseCount++;
                             }

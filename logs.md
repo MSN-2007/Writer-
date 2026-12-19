@@ -227,7 +227,7 @@
 
 ## Avalonia v2 Layout, Font Gallery, Dark/Light Theme, Pauses & UGS Integration
 **Date:** 2026-12-19
-**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`68/68` tests passed, NOT tested on physical hardware)
+**Status:** Built & verified via `scripts/verify.ps1 -Release -SkipFormat` (`73/73` tests passed, NOT tested on physical hardware)
 
 ### Changes Implemented
 1. **Avalonia UI (`3DWriter.Avalonia/MainWindow.cs`, `PreviewControl.cs`, `FontGalleryWindow.cs`)**:
@@ -240,4 +240,8 @@
    - Added tests for explicit page breaks, `\f`, `[PAUSE]` / `[PAUSE 3.5]`, `GeneratePauseBreakCalibration`, and `UgsLauncher`; updated docs with the direct Document -> UGS workflow and `--filter` parallel test commands.
 5. **UGS launch fix & tests**:
    - `SendToUgs` now launches a combined M0-paused job when the export is split into multiple pages, so UGS does not stop after page 1.
-   - Added success-path and split-page tests using an injectable process launcher; suite is 68/68.
+   - Added success-path and split-page tests using an injectable process launcher; suite is 73/73.
+6. **UGS/pause fixes & regression tests**:
+   - UGS now detects immediate child-process failure, rejects empty combined jobs, reports all split files, and no longer auto-falls back when a configured UGS path is missing.
+   - Avalonia calibration exposes per-page layouts and can send the calibration itself; WinForms calibration updates preview/nav and can be simulated/sent without regenerating the document.
+   - Simulator counts M1 as a page pause; combined headers use the custom page-break command; suite is 73/73.

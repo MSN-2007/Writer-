@@ -30,7 +30,7 @@ or G-code is physically correct. A separate dry run is required before any
 ## Cut a Release
 
 1. Update `CHANGELOG.md` and the version. Commit the release commit on `main`.
-2. Run `pwsh scripts/verify.ps1 -Release` and confirm 68/68 tests (or the current
+2. Run `pwsh scripts/verify.ps1 -Release` and confirm 73/73 tests (or the current
    suite count) pass with 0 warnings/0 errors.
 3. Create and push an annotated tag matching the workflow trigger:
 

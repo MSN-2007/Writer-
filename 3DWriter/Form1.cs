@@ -24,6 +24,7 @@ namespace _3DWriter
         private AppSettings _appSettings = new AppSettings();
         private PagedLayoutResult _currentLayout;
         private MultiPageGCodeResult _lastMultiPageResult;
+        private bool _calibrationLoaded;
         private IReadOnlyList<DocumentTable> _importedTables = Array.Empty<DocumentTable>();
         private int _currentPageIndex = 0;
 
@@ -546,6 +547,8 @@ namespace _3DWriter
         {
             if (_currentFont == null)
                 return;
+
+            _calibrationLoaded = false;
 
             if (!TryBuildPresetAndOptions(out PagePreset preset, out GCodeGenerationOptions options))
                 return;
@@ -1173,15 +1176,24 @@ namespace _3DWriter
 
         private void btnSimulate_Click(object sender, EventArgs e)
         {
+            if (_calibrationLoaded && !string.IsNullOrEmpty(_lastGeneratedGCode))
+            {
+                double pageW = ParseDouble(bedwidth.Text, _machineProfile.DefaultPageWidthMm);
+                double pageH = ParseDouble(beddepth.Text, _machineProfile.DefaultPageHeightMm);
+                using GCodeSimulatorForm simForm = new GCodeSimulatorForm(_lastGeneratedGCode, _machineProfile, pageW, pageH);
+                simForm.ShowDialog(this);
+                return;
+            }
+
             render_stuff(false);
             if (string.IsNullOrEmpty(_lastGeneratedGCode))
                 return;
 
-            double pageW = ParseDouble(bedwidth.Text, _machineProfile.DefaultPageWidthMm);
-            double pageH = ParseDouble(beddepth.Text, _machineProfile.DefaultPageHeightMm);
+            double pageW2 = ParseDouble(bedwidth.Text, _machineProfile.DefaultPageWidthMm);
+            double pageH2 = ParseDouble(beddepth.Text, _machineProfile.DefaultPageHeightMm);
 
-            using GCodeSimulatorForm simForm = new GCodeSimulatorForm(_lastGeneratedGCode, _machineProfile, pageW, pageH);
-            simForm.ShowDialog(this);
+            using GCodeSimulatorForm simForm2 = new GCodeSimulatorForm(_lastGeneratedGCode, _machineProfile, pageW2, pageH2);
+            simForm2.ShowDialog(this);
         }
 
         private void btnCalibration_Click(object sender, EventArgs e)
@@ -1486,16 +1498,25 @@ namespace _3DWriter
             if (_currentFont == null)
                 return;
 
-            render_stuff(false);
-            if (_lastMultiPageResult == null || !_lastMultiPageResult.Success)
+            MultiPageGCodeResult target;
+            if (_calibrationLoaded && _lastMultiPageResult != null && _lastMultiPageResult.Success)
             {
-                MessageBox.Show("Fix any layout or bounds errors before sending to UGS.", "Send to UGS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                target = _lastMultiPageResult;
+            }
+            else
+            {
+                render_stuff(false);
+                if (_lastMultiPageResult == null || !_lastMultiPageResult.Success)
+                {
+                    MessageBox.Show("Fix any layout or bounds errors before sending to UGS.", "Send to UGS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                target = _lastMultiPageResult;
             }
 
             SyncUiToModels();
             UgsLaunchResult launch = UgsLauncher.SendToUgs(
-                _lastMultiPageResult,
+                target,
                 chkSingleFileM0.Checked,
                 _machineProfile.UgsExecutablePath);
 
@@ -1513,7 +1534,7 @@ namespace _3DWriter
                 return;
 
             SyncUiToModels();
-            if (!TryBuildPresetAndOptions(out _, out GCodeGenerationOptions options))
+            if (!TryBuildPresetAndOptions(out PagePreset preset, out GCodeGenerationOptions options))
                 return;
             GCodeGenerationResult cal = GCodeGenerator.GeneratePauseBreakCalibration(_currentFont, options);
             if (!cal.Success)
@@ -1531,6 +1552,30 @@ namespace _3DWriter
                 OriginalPointCount = cal.OriginalPointCount,
                 SimplifiedPointCount = cal.SimplifiedPointCount
             };
+            _calibrationLoaded = true;
+
+            IReadOnlyList<PageLayout> pages = cal.Pages.Count > 0
+                ? cal.Pages
+                : new[]
+                {
+                    new PageLayout
+                    {
+                        PageNumber = 1,
+                        Polylines = cal.Polylines,
+                        LineCount = 3
+                    }
+                };
+            _currentLayout = new PagedLayoutResult
+            {
+                Pages = pages,
+                OriginalPointCount = cal.OriginalPointCount,
+                SimplifiedPointCount = cal.SimplifiedPointCount,
+                EffectiveLinePitchMm = TextLayoutEngine.ComputeEffectiveLinePitchMm(_currentFont, preset)
+            };
+            _currentPageIndex = 0;
+            UpdatePageNavUi();
+            DrawPreviewBitmap(_currentLayout.Pages[0].Polylines, preset);
+            toolStripStatusLabel3.Text = $"Pause & Break calibration ready ({pages.Count} page(s)).";
 
             DialogResult choice = MessageBox.Show(
                 $"Pause & Break Calibration ready (Pause='{_machineProfile.PauseCommand}', Break='{_machineProfile.PageBreakCommand}', DryRun={options.DryRun}).\n\n" +
@@ -1545,9 +1590,13 @@ namespace _3DWriter
                     _lastMultiPageResult,
                     singleFileWithM0: true,
                     _machineProfile.UgsExecutablePath,
-                    jobPrefix: "calibration_pause_break");
+                    jobPrefix: $"calibration_pause_break_{DateTime.Now:yyyyMMdd_HHmmss}");
                 toolStripStatusLabel3.Text = launch.Message;
-                MessageBox.Show(launch.Message, "UGS Calibration", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(
+                    launch.Message,
+                    launch.Success ? "Sent to UGS" : "UGS Calibration Failed",
+                    MessageBoxButtons.OK,
+                    launch.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             }
             else if (choice == DialogResult.No)
             {

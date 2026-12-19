@@ -283,10 +283,11 @@ namespace _3DWriter.Core
             string dwell = profile.PenMoveWaitSeconds > 0
                 ? $"G4 P{FormatNum(profile.PenMoveWaitSeconds)}"
                 : string.Empty;
+            string pageBreakCmd = string.IsNullOrWhiteSpace(options.Profile.PageBreakCommand) ? "M0" : options.Profile.PageBreakCommand.Trim();
 
             StringBuilder sb = new StringBuilder();
             AppendHeader(sb, options, travelFeed, drawFeed, penUp, penDown, dwell,
-                $"Multi-page ({pages.Count} pages, M0 pause between pages)" + (string.IsNullOrEmpty(inputSummary) ? "" : $" | {inputSummary}"));
+                $"Multi-page ({pages.Count} pages, {pageBreakCmd} pause between pages)" + (string.IsNullOrEmpty(inputSummary) ? "" : $" | {inputSummary}"));
 
             for (int pIdx = 0; pIdx < pages.Count; pIdx++)
             {
@@ -303,8 +304,7 @@ namespace _3DWriter.Core
                 if (pIdx < pages.Count - 1)
                 {
                     sb.AppendLine($"G0 X0 Y0 F{FormatFeed(travelFeed)}");
-                    sb.AppendLine($"; Swap paper for Page {pIdx + 2} of {pages.Count}, then resume");
-                    string pageBreakCmd = string.IsNullOrWhiteSpace(options.Profile.PageBreakCommand) ? "M0" : options.Profile.PageBreakCommand.Trim();
+                    sb.AppendLine("; Swap paper for Page " + (pIdx + 2) + " of " + pages.Count + ", then resume");
                     sb.AppendLine(pageBreakCmd);
                     sb.AppendLine("G92 X0 Y0");
                     AppendPenCommand(sb, penUp, dwell);
@@ -435,6 +435,10 @@ namespace _3DWriter.Core
 
             string pauseCmd = string.IsNullOrWhiteSpace(options.Profile.PauseCommand) ? "M0" : options.Profile.PauseCommand.Trim();
             string breakCmd = string.IsNullOrWhiteSpace(options.Profile.PageBreakCommand) ? "M0" : options.Profile.PageBreakCommand.Trim();
+            double marginRight = double.IsNaN(options.MarginRightMm) ? options.OffsetXMm : options.MarginRightMm;
+            double marginBottom = double.IsNaN(options.MarginBottomMm) ? options.OffsetYMm : options.MarginBottomMm;
+            preset.MarginRightMm = marginRight;
+            preset.MarginBottomMm = marginBottom;
             string calText =
                 $"1. BEFORE PAUSE ({pauseCmd})\n" +
                 "[PAUSE]\n" +
@@ -444,9 +448,7 @@ namespace _3DWriter.Core
 
             PagedLayoutResult layout = TextLayoutEngine.LayoutText(calText, font, preset, options.Profile.CollinearToleranceMm);
             if (layout.HasError)
-            {
                 return new GCodeGenerationResult { Success = false, BoundsError = layout.LayoutError };
-            }
 
             MultiPageGCodeResult multi = GeneratePages(layout, options, buildCombinedWithM0: true, inputSummary: "Pause & Break Calibration");
             if (!multi.Success)
@@ -463,6 +465,7 @@ namespace _3DWriter.Core
                 Success = true,
                 GCode = multi.CombinedGCodeWithM0,
                 Polylines = allPolylines,
+                Pages = layout.Pages,
                 OriginalPointCount = multi.OriginalPointCount,
                 SimplifiedPointCount = multi.SimplifiedPointCount
             };

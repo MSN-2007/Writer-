@@ -103,6 +103,7 @@ namespace _3DWriter.Core
         public string GCode { get; init; } = string.Empty;
         public BoundsCheckError? BoundsError { get; init; }
         public IReadOnlyList<PlotPolyline> Polylines { get; init; } = Array.Empty<PlotPolyline>();
+        public IReadOnlyList<PageLayout> Pages { get; init; } = Array.Empty<PageLayout>();
         public int OriginalPointCount { get; init; }
         public int SimplifiedPointCount { get; init; }
     }

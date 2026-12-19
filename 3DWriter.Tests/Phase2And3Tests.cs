@@ -350,6 +350,41 @@ namespace _3DWriter.Tests
         }
 
         [Fact]
+        public void PauseBreakCalibration_UsesCustomPageBreakCommandAndExposesPages()
+        {
+            HersheyFont font = LoadCursiveFont();
+            var profile = new MachineProfile
+            {
+                PauseCommand = "G4 P4",
+                PageBreakCommand = "M1"
+            };
+            var options = new GCodeGenerationOptions
+            {
+                Profile = profile,
+                DryRun = true
+            };
+
+            GCodeGenerationResult cal = GCodeGenerator.GeneratePauseBreakCalibration(font, options);
+            Assert.True(cal.Success);
+            Assert.Equal(2, cal.Pages.Count);
+            Assert.All(cal.Pages, page => Assert.NotEmpty(page.Polylines));
+            Assert.Contains("M1 pause between pages", cal.GCode);
+            Assert.Contains("M1", cal.GCode);
+        }
+
+        [Fact]
+        public void GCodeSimulator_CountsM1AsPagePause()
+        {
+            GCodeSimulationResult sim = GCodeSimulator.Simulate(
+                "G21\nG92 X0 Y0\nM0\nM1\nM2",
+                "M3 S300",
+                "M3 S650");
+
+            Assert.Equal(2, sim.PagePauseCount);
+            Assert.DoesNotContain(sim.Warnings, w => w.Contains("Unrecognized M1"));
+        }
+
+        [Fact]
         public void UgsLauncher_SavesManagedJobAndReportsMissingExecutable()
         {
             HersheyFont font = LoadCursiveFont();
@@ -451,11 +486,133 @@ namespace _3DWriter.Tests
 
                 Assert.True(result.Success);
                 Assert.EndsWith("_combined.gcode", result.JobFilePath);
-                Assert.Single(result.GeneratedFiles);
+                Assert.Equal(3, result.GeneratedFiles.Count);
                 Assert.True(File.Exists(result.JobFilePath));
+                Assert.Equal(gcode.CombinedGCodeWithM0, File.ReadAllText(result.JobFilePath));
                 Assert.Contains("M0", File.ReadAllText(result.JobFilePath));
+                Assert.Contains("G1 X10 Y10", File.ReadAllText(result.JobFilePath));
+                Assert.Contains("G1 X20 Y20", File.ReadAllText(result.JobFilePath));
+                Assert.Contains("combined", result.Message);
+                Assert.Contains("page file(s)", result.Message);
                 Assert.NotNull(captured);
                 Assert.Contains(result.JobFilePath, captured!.Arguments);
+            }
+            finally
+            {
+                if (Directory.Exists(temp))
+                    Directory.Delete(temp, true);
+            }
+        }
+
+        [Fact]
+        public void UgsLauncher_SplitMultiPageRejectsEmptyCombinedGCode()
+        {
+            var gcode = new MultiPageGCodeResult
+            {
+                Success = true,
+                PageOutputs = new[]
+                {
+                    new PageGCodeOutput { PageNumber = 1, GCode = "G21\nG92 X0 Y0\n" },
+                    new PageGCodeOutput { PageNumber = 2, GCode = "G1 X20 Y20\n" }
+                },
+                CombinedGCodeWithM0 = string.Empty
+            };
+
+            string temp = Path.Combine(Path.GetTempPath(), "3dwriter_ugs_empty_combined_" + Guid.NewGuid().ToString("N"));
+            string fakeUgs = Path.Combine(temp, "fake-ugs.exe");
+            Directory.CreateDirectory(temp);
+            File.WriteAllText(fakeUgs, string.Empty);
+            try
+            {
+                bool launched = false;
+                UgsLaunchResult result = UgsLauncher.SendToUgs(
+                    gcode,
+                    singleFileWithM0: false,
+                    configuredUgsPath: fakeUgs,
+                    jobsDir: temp,
+                    jobPrefix: "empty_job",
+                    launchProcess: _ =>
+                    {
+                        launched = true;
+                        return true;
+                    });
+
+                Assert.False(result.Success);
+                Assert.False(launched);
+                Assert.Contains("combined G-code is empty", result.Message);
+                Assert.Equal(2, result.GeneratedFiles.Count);
+            }
+            finally
+            {
+                if (Directory.Exists(temp))
+                    Directory.Delete(temp, true);
+            }
+        }
+
+        [Fact]
+        public void UgsLauncher_SendToUgs_ReturnsFailureWhenJobsDirIsAFile()
+        {
+            var gcode = new MultiPageGCodeResult
+            {
+                Success = true,
+                PageOutputs = new[]
+                {
+                    new PageGCodeOutput { PageNumber = 1, GCode = "G21\nG92 X0 Y0\n" }
+                },
+                CombinedGCodeWithM0 = "G21\nG92 X0 Y0\n"
+            };
+
+            string temp = Path.Combine(Path.GetTempPath(), "3dwriter_ugs_jobsdir_test_" + Guid.NewGuid().ToString("N"));
+            string jobsFile = Path.Combine(temp, "jobs.txt");
+            Directory.CreateDirectory(temp);
+            File.WriteAllText(jobsFile, "not a directory");
+            try
+            {
+                UgsLaunchResult result = UgsLauncher.SendToUgs(
+                    gcode,
+                    singleFileWithM0: true,
+                    configuredUgsPath: Path.Combine(temp, "fake-ugs.exe"),
+                    jobsDir: jobsFile,
+                    jobPrefix: "bad_jobs_dir");
+
+                Assert.False(result.Success);
+                Assert.Contains("Could not prepare or send", result.Message);
+            }
+            finally
+            {
+                if (Directory.Exists(temp))
+                    Directory.Delete(temp, true);
+            }
+        }
+
+        [Fact]
+        public void UgsLauncher_LaunchWithGCode_FailsWhenProcessExitsNonZero()
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            string temp = Path.Combine(Path.GetTempPath(), "3dwriter_ugs_exit_test_" + Guid.NewGuid().ToString("N"));
+            string gcode = Path.Combine(temp, "job.gcode");
+            Directory.CreateDirectory(temp);
+            File.WriteAllText(gcode, "G21\nG92 X0 Y0\n");
+            try
+            {
+                string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+                Process? starter = Process.Start(new ProcessStartInfo(cmd)
+                {
+                    Arguments = "/c exit 3",
+                    UseShellExecute = false,
+                    RedirectStandardError = true
+                });
+                Assert.NotNull(starter);
+                UgsLaunchResult result = UgsLauncher.LaunchWithGCode(
+                    gcode,
+                    cmd,
+                    new[] { gcode },
+                    startProcess: _ => starter);
+
+                Assert.False(result.Success);
+                Assert.Contains("exited immediately", result.Message);
             }
             finally
             {

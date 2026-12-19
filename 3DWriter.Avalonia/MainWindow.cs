@@ -29,11 +29,13 @@ public sealed class MainWindow : Window
     private PagePreset _preset = new();
     private PagedLayoutResult? _layout;
     private MultiPageGCodeResult? _gcode;
+    private bool _isCalibration;
     private IReadOnlyList<DocumentTable> _importedTables = Array.Empty<DocumentTable>();
     private int _pageIndex;
     private bool _suppressEvents;
     private readonly List<int> _findMatches = new();
     private int _findCurrent = -1;
+    private int _findCaret = -1;
     private string _findQuery = string.Empty;
     private StringComparison _findComparison = StringComparison.Ordinal;
 
@@ -798,6 +800,8 @@ public sealed class MainWindow : Window
         if (_suppressEvents || _font == null)
             return;
 
+        _isCalibration = false;
+
         try
         {
             if (_fontBox.SelectedItem is string fontName)
@@ -1057,7 +1061,7 @@ public sealed class MainWindow : Window
             $"Pen-down length   : {sim.PenDownLengthMm:0.0} mm\n" +
             $"Pen-up travel     : {sim.PenUpLengthMm:0.0} mm\n" +
             $"Pen lifts / downs : {sim.PenLiftCount} / {sim.PenDownCount}\n" +
-            $"Page pauses (M0)  : {sim.PagePauseCount}\n" +
+            $"Page pauses (M0/M1)  : {sim.PagePauseCount}\n" +
             $"Estimated time    : {sim.EstimatedTimeSeconds:0.0} s\n" +
             $"X range           : {sim.MinX:0.##} .. {sim.MaxX:0.##} mm\n" +
             $"Y range           : {sim.MinY:0.##} .. {sim.MaxY:0.##} mm\n" +
@@ -1214,7 +1218,8 @@ public sealed class MainWindow : Window
 
     private void SendCurrentToUgs()
     {
-        GeneratePreview();
+        if (!_isCalibration)
+            GeneratePreview();
         if (_gcode is null || !_gcode.Success)
         {
             SetStatus("Fix layout or bounds errors before sending to UGS.");
@@ -1258,9 +1263,9 @@ public sealed class MainWindow : Window
             return;
         }
 
-        _layout = new PagedLayoutResult
-        {
-            Pages = new[]
+        IReadOnlyList<PageLayout> pages = cal.Pages.Count > 0
+            ? cal.Pages
+            : new[]
             {
                 new PageLayout
                 {
@@ -1268,7 +1273,11 @@ public sealed class MainWindow : Window
                     Polylines = cal.Polylines,
                     LineCount = 3
                 }
-            },
+            };
+
+        _layout = new PagedLayoutResult
+        {
+            Pages = pages,
             OriginalPointCount = cal.OriginalPointCount,
             SimplifiedPointCount = cal.SimplifiedPointCount,
             EffectiveLinePitchMm = _preset.RuledLinePitchMm
@@ -1290,6 +1299,7 @@ public sealed class MainWindow : Window
             SimplifiedPointCount = cal.SimplifiedPointCount
         };
 
+        _isCalibration = true;
         _pageIndex = 0;
         ShowPage();
         SetStatus($"Pause & Break calibration ready (Pause='{_profile.PauseCommand}', Break='{_profile.PageBreakCommand}'). Click 'Send to UGS' or 'Simulate GCode'.");
@@ -1670,6 +1680,22 @@ public sealed class MainWindow : Window
                 _findCurrent = previous < 0 ? _findMatches.Count - 1 : previous;
             }
         }
+        else if (_input.CaretIndex != _findCaret)
+        {
+            // The user moved the caret since the last result; start again from there.
+            _findCurrent = -1;
+            int caret = Math.Clamp(_input.CaretIndex, 0, _input.Text.Length);
+            if (forward)
+            {
+                int next = _findMatches.FindIndex(match => match >= caret);
+                _findCurrent = next < 0 ? 0 : next;
+            }
+            else
+            {
+                int previous = _findMatches.FindLastIndex(match => match < caret);
+                _findCurrent = previous < 0 ? _findMatches.Count - 1 : previous;
+            }
+        }
         else
         {
             _findCurrent = forward
@@ -1678,9 +1704,10 @@ public sealed class MainWindow : Window
         }
 
         int matchIndex = _findMatches[_findCurrent];
-        _input.SelectionStart = matchIndex;
-        _input.SelectionEnd = matchIndex;
         _input.CaretIndex = matchIndex;
+        _input.SelectionStart = matchIndex;
+        _input.SelectionEnd = matchIndex + _findQuery.Length;
+        _findCaret = matchIndex;
         _input.Focus();
         ScrollInputToMatch(matchIndex);
         UpdateFindStatus(false);

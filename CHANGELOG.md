@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Extracted table-clear-on-edit, preset-overwrite, and export-conflict checks into `PlotSessionService` with headless unit tests in `3DWriter.Tests/SessionAndDiagnosticTests.cs` (including a legacy 1.6-style config migration fixture).
 - **Governance & Workstream Documentation**:
   - Split `docs/workstreams/README.md` into dedicated per-workstream briefs (`agent-a-gcode-ci.md`, `agent-b-layout-import.md`, `agent-c-config-simulator.md`, `integrator.md`) covering owned/forbidden files, non-goals, dependencies, test plans, and acceptance criteria.
+- **Direct UGS & Pause/Break Workflow**:
+  - Added `UgsLauncher` with managed `jobs/` exports, auto-discovery/configured UGS paths, `.exe`/`.jar`/`.app` launch, combined multi-page jobs, immediate-failure detection, and clear failure messages.
+  - Added `[PAUSE]`/`[PAUSE N]`/`[STOP]`/`[PAGE BREAK]` support, pause/break calibration pages, per-page calibration previews, and calibration-aware Simulate/Send in both UIs.
+  - Fixed find highlighting/selection and caret-aware next/previous navigation; dark-theme persistence; M1 page-pause simulation; custom page-break command headers.
 
 ### Status
 - **Physical hardware testing is still pending**: all GRBL plotting, pen-lift dwell, and bounds checks have been verified via unit, golden, and simulator tests only; on-machine validation per `docs/hardware-testing.md` remains to be run on physical GRBL hardware.
