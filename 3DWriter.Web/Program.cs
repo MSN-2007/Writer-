@@ -274,6 +274,22 @@ public static class Program
             }
         });
 
+        app.MapPost("/api/home", (WebCalibrationRequest req) =>
+        {
+            var (_, profile, _) = BuildModels(req);
+            bool isReset = string.Equals(req.Mode, "reset", StringComparison.OrdinalIgnoreCase);
+            string gcode = isReset
+                ? GCodeGenerator.GenerateResetHomeGCode(profile)
+                : GCodeGenerator.GenerateSetHomeGCode(profile);
+            return Results.Ok(new
+            {
+                success = true,
+                mode = isReset ? "reset" : "set",
+                filename = isReset ? "reset_home.gcode" : "set_home.gcode",
+                gcode
+            });
+        });
+
         app.MapPost("/api/download-gcode", (WebGenerateRequest req) =>
         {
             var (preset, _, options) = BuildModels(req);

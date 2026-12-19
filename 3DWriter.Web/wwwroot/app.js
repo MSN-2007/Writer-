@@ -477,6 +477,28 @@
   $("btnCalPage").addEventListener("click", () => runCalibration("page"));
   $("btnCalPause").addEventListener("click", () => runCalibration("pause-break"));
 
+  async function runHome(mode) {
+    const resp = await fetch("/api/home", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...getRequestPayload(), mode }),
+    });
+    const data = await resp.json();
+    if (!data.success) return;
+    elements.gcodeOutput.value = data.gcode;
+    elements.gcodeLineCount.textContent = `${data.gcode.split("\n").length} lines`;
+    const blob = new Blob([data.gcode], { type: "text/plain;charset=us-ascii" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = data.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    elements.statusCenter.textContent = `${mode === "reset" ? "Reset Home (G0 X0 Y0 + G92.1)" : "Set Home (G92 X0 Y0)"} downloaded as ${data.filename}.`;
+  }
+  $("btnSetHome").addEventListener("click", () => runHome("set"));
+  $("btnResetHome").addEventListener("click", () => runHome("reset"));
+
   // Initial load
   async function init() {
     const [fontsResp, presetsResp] = await Promise.all([fetch("/api/fonts"), fetch("/api/presets")]);
